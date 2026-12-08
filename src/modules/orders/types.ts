@@ -37,7 +37,9 @@ export interface DeliveryPartner {
 export interface Order {
   id: string;
   pickingId?: number;
+  saleOrderId?: number;
   orderNumber: string;
+  origin?: string;
   date: string;
   time: string;
   status: OrderStatus;
@@ -53,9 +55,11 @@ export interface Order {
   customerPhone?: string;
   storeName?: string;
   storeAddress?: string;
+  storePhone?: string;
   eta?: string;
   deliveryPartner?: DeliveryPartner;
   deliveryFee?: number;
+  deliveryOtp?: string;
   cancelReason?: string;
   latitude?: number;
   longitude?: number;

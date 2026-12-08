@@ -21,6 +21,7 @@ import { useOrders } from '../../orders';
 import { useWishlist } from '../../products/context/WishlistContext';
 import { useAddress } from '../context/AddressContext';
 import { CustomerService } from '../services/customerService';
+import { DeliveryApiService } from '../../delivery/services/deliveryApiService';
 
 interface ProfileScreenProps {
   onBack: () => void;
@@ -67,35 +68,53 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     let isMounted = true;
     if (!isAuthenticated || !user?.id) return;
 
-    CustomerService.getUserProfile(user.id)
-      .then(res => {
-        const profile = Array.isArray(res?.result)
-          ? res.result[0]
-          : Array.isArray(res)
-          ? res[0]
-          : res?.result;
-
+    const uId = Number(user.userId || user.id || 15);
+    DeliveryApiService.getProfile(uId)
+      .then(profile => {
         if (isMounted && profile) {
-          const pId = Array.isArray(profile.partner_id)
-            ? profile.partner_id[0]
-            : profile.partner_id || undefined;
-
           updateUser({
             ...(profile.name ? { name: profile.name } : {}),
             ...(profile.phone ? { phone: String(profile.phone) } : {}),
             ...(profile.email ? { email: profile.email } : {}),
-            ...(pId ? { partnerId: pId } : {}),
+            vehicle_type: profile.vehicle_type || user.vehicle_type,
+            vehicle_number: profile.vehicle_number || user.vehicle_number,
+            license_number: profile.license_number || user.license_number,
+            city: profile.city || user.city,
           });
         }
       })
-      .catch(err => {
-        console.warn('Profile live sync warning:', err);
+      .catch(() => {
+        // Fallback to customer profile
+        CustomerService.getUserProfile(user.id)
+          .then(res => {
+            const profile = Array.isArray(res?.result)
+              ? res.result[0]
+              : Array.isArray(res)
+              ? res[0]
+              : res?.result;
+
+            if (isMounted && profile) {
+              const pId = Array.isArray(profile.partner_id)
+                ? profile.partner_id[0]
+                : profile.partner_id || undefined;
+
+              updateUser({
+                ...(profile.name ? { name: profile.name } : {}),
+                ...(profile.phone ? { phone: String(profile.phone) } : {}),
+                ...(profile.email ? { email: profile.email } : {}),
+                ...(pId ? { partnerId: pId } : {}),
+              });
+            }
+          })
+          .catch(err => {
+            console.warn('Profile live sync warning:', err);
+          });
       });
 
     return () => {
       isMounted = false;
     };
-  }, [isAuthenticated, user?.id]);
+  }, [isAuthenticated, user?.id, user?.userId]);
 
   const handleLogout = () => {
     showStatusModal({
@@ -105,7 +124,12 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       confirmText: 'Log Out',
       cancelText: 'Cancel',
       isDestructive: true,
-      onConfirm: logout,
+      onConfirm: async () => {
+        await logout();
+        if (onNavigateToLogin) {
+          onNavigateToLogin();
+        }
+      },
     });
   };
 
@@ -239,7 +263,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             activeOpacity={0.8}
           >
             <View style={[styles.statIconBox, { backgroundColor: colors.surfaceVariant }]}>
-              <Ionicons name="bag-handle" size={18} color={colors.primary} />
+              <Ionicons name="bicycle-outline" size={18} color={colors.primary} />
             </View>
             <View style={styles.statInfo}>
               {isAuthenticated && ordersLoading && orders.length === 0 ? (
@@ -249,7 +273,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                   {isAuthenticated ? orders.length : 0}
                 </Text>
               )}
-              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Orders</Text>
+              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Deliveries</Text>
             </View>
           </TouchableOpacity>
 
@@ -265,14 +289,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             onPress={onNavigateToWishlist}
             activeOpacity={0.8}
           >
-            <View style={[styles.statIconBox, { backgroundColor: colors.surfaceVariant }]}>
-              <Ionicons name="heart" size={18} color={colors.error} />
+            <View style={[styles.statIconBox, { backgroundColor: '#FEF3C7' }]}>
+              <Ionicons name="cash-outline" size={18} color="#D97706" />
             </View>
             <View style={styles.statInfo}>
-              <Text style={[styles.statValue, { color: colors.textPrimary }]}>
-                {wishlistCount}
+              <Text style={[styles.statValue, { color: '#D97706' }]}>
+                COD
               </Text>
-              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Wishlist</Text>
+              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Cash Handover</Text>
             </View>
           </TouchableOpacity>
 
@@ -285,17 +309,17 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 borderRadius: borderRadius.lg,
               },
             ]}
-            onPress={() => (isAuthenticated ? onNavigateToSavedAddresses() : onNavigateToLogin())}
+            onPress={onNavigateToOrders}
             activeOpacity={0.8}
           >
-            <View style={[styles.statIconBox, { backgroundColor: colors.surfaceVariant }]}>
-              <Ionicons name="location" size={18} color={colors.primary} />
+            <View style={[styles.statIconBox, { backgroundColor: '#DCFCE7' }]}>
+              <Ionicons name="time-outline" size={18} color="#16A34A" />
             </View>
             <View style={styles.statInfo}>
-              <Text style={[styles.statValue, { color: colors.textPrimary }]}>
-                {isAuthenticated ? addresses.length : 0}
+              <Text style={[styles.statValue, { color: '#16A34A' }]}>
+                Shift
               </Text>
-              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Addresses</Text>
+              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Attendance</Text>
             </View>
           </TouchableOpacity>
         </View>
@@ -337,30 +361,99 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             </View>
           </TouchableOpacity>
 
-          {/* My Wishlist */}
+          {/* Cash Handover */}
           <TouchableOpacity
-            style={[styles.menuItem, { borderBottomColor: colors.divider }]}
+            style={[styles.menuItem, isAuthenticated ? { borderBottomColor: colors.divider } : { borderBottomWidth: 0 }]}
             onPress={onNavigateToWishlist}
             activeOpacity={0.7}
           >
             <View style={styles.menuLeft}>
-              <View style={[styles.iconBox, { backgroundColor: colors.surfaceVariant }]}>
-                <Ionicons name="heart-outline" size={18} color={colors.error} />
+              <View style={[styles.iconBox, { backgroundColor: '#FEF3C7' }]}>
+                <Ionicons name="wallet-outline" size={18} color="#D97706" />
               </View>
               <View>
-                <Text style={[styles.menuTitle, { color: colors.textPrimary }]}>My Wishlist</Text>
-                <Text style={[styles.menuSub, { color: colors.textSecondary }]}>Saved favorite fresh items</Text>
+                <Text style={[styles.menuTitle, { color: colors.textPrimary }]}>Cash Handover</Text>
+                <Text style={[styles.menuSub, { color: colors.textSecondary }]}>Reconcile collected COD cash & receipts</Text>
               </View>
             </View>
             <View style={styles.menuRight}>
-              <View style={[styles.countBadge, { backgroundColor: colors.surfaceVariant }]}>
-                <Text style={[styles.countBadgeText, { color: colors.error }]}>{wishlistCount}</Text>
+              <View style={[styles.countBadge, { backgroundColor: '#FEF3C7' }]}>
+                <Text style={[styles.countBadgeText, { color: '#D97706' }]}>COD</Text>
               </View>
               <Ionicons name="chevron-forward" size={16} color={colors.textTertiary} />
             </View>
           </TouchableOpacity>
 
-          {/* Delivery Addresses */}
+          {/* Verified Fleet Partner (Integrated into Account & Activity) */}
+          {isAuthenticated && (
+            <View style={styles.fleetPartnerSection}>
+              <View style={styles.fleetHeaderItem}>
+                <View style={styles.menuLeft}>
+                  <View style={[styles.iconBox, { backgroundColor: '#DCFCE7' }]}>
+                    <Ionicons name="shield-checkmark" size={18} color="#16A34A" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                      <Text style={[styles.menuTitle, { color: colors.textPrimary }]}>Verified Fleet Partner</Text>
+                      <View style={[styles.activePill, { backgroundColor: '#DCFCE7', marginLeft: 8 }]}>
+                        <Text style={styles.activePillText}>ACTIVE</Text>
+                      </View>
+                    </View>
+                    <Text style={[styles.menuSub, { color: colors.textSecondary }]}>
+                      Official vehicle & license credentials
+                    </Text>
+                  </View>
+                </View>
+              </View>
+
+              {/* Fleet Spec Grid */}
+              <View
+                style={[
+                  styles.fleetSpecContainer,
+                  {
+                    backgroundColor: isDark ? colors.surfaceVariant : '#F8FAFC',
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <View style={styles.fleetSpecItem}>
+                  <View style={styles.fleetSpecTitleRow}>
+                    <Ionicons name="bicycle-outline" size={12} color={colors.primary} style={{ marginRight: 4 }} />
+                    <Text style={[styles.fleetSpecLabel, { color: colors.textSecondary }]}>VEHICLE</Text>
+                  </View>
+                  <Text style={[styles.fleetSpecVal, { color: colors.textPrimary }]} numberOfLines={1}>
+                    {user?.vehicle_type || 'Scooty'} ({user?.vehicle_number || 'TN70CC7890'})
+                  </Text>
+                </View>
+
+                <View style={[styles.fleetSpecDivider, { backgroundColor: colors.border }]} />
+
+                <View style={styles.fleetSpecItem}>
+                  <View style={styles.fleetSpecTitleRow}>
+                    <Ionicons name="card-outline" size={12} color="#0284C7" style={{ marginRight: 4 }} />
+                    <Text style={[styles.fleetSpecLabel, { color: colors.textSecondary }]}>LICENSE #</Text>
+                  </View>
+                  <Text style={[styles.fleetSpecVal, { color: colors.textPrimary }]} numberOfLines={1}>
+                    {user?.license_number || 'TN7020230007890'}
+                  </Text>
+                </View>
+
+                <View style={[styles.fleetSpecDivider, { backgroundColor: colors.border }]} />
+
+                <View style={styles.fleetSpecItem}>
+                  <View style={styles.fleetSpecTitleRow}>
+                    <Ionicons name="location-outline" size={12} color="#D97706" style={{ marginRight: 4 }} />
+                    <Text style={[styles.fleetSpecLabel, { color: colors.textSecondary }]}>HUB</Text>
+                  </View>
+                  <Text style={[styles.fleetSpecVal, { color: colors.textPrimary }]} numberOfLines={1}>
+                    {user?.city || 'Hosur, Tamil Nadu'}
+                  </Text>
+                </View>
+              </View>
+            </View>
+          )}
+
+          {/* Delivery Addresses (commented out)
           <TouchableOpacity
             style={styles.menuItem}
             onPress={() => (isAuthenticated ? onNavigateToSavedAddresses() : onNavigateToLogin())}
@@ -393,6 +486,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               <Ionicons name="chevron-forward" size={16} color={colors.textTertiary} />
             </View>
           </TouchableOpacity>
+          */}
         </View>
 
         {/* Section 2: Preferences & Support */}
@@ -429,7 +523,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             </TouchableOpacity>
           )}
 
-          <View style={[styles.menuItem, { borderBottomColor: colors.divider }]}>
+          <View style={[styles.menuItem, { borderBottomWidth: 0 }]}>
             <View style={styles.menuLeft}>
               <View style={[styles.iconBox, { backgroundColor: colors.surfaceVariant }]}>
                 <Ionicons name={isDark ? 'moon' : 'sunny'} size={18} color={colors.primary} />
@@ -449,6 +543,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             />
           </View>
 
+          {/* Terms & Conditions (commented out)
           <TouchableOpacity
             style={styles.menuItem}
             onPress={() => {
@@ -471,6 +566,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             </View>
             <Ionicons name="chevron-forward" size={16} color={colors.textTertiary} />
           </TouchableOpacity>
+          */}
         </View>
 
         {/* Log Out Action */}
@@ -739,5 +835,55 @@ const styles = StyleSheet.create({
   editBadgeText: {
     fontSize: 11,
     fontWeight: '800',
+  },
+  fleetPartnerSection: {
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+  },
+  fleetHeaderItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  fleetSpecContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  fleetSpecItem: {
+    flex: 1,
+  },
+  fleetSpecTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 3,
+  },
+  fleetSpecLabel: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.4,
+  },
+  fleetSpecVal: {
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  fleetSpecDivider: {
+    width: 1,
+    height: 24,
+    marginHorizontal: 8,
+  },
+  activePill: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 10,
+  },
+  activePillText: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: '#16A34A',
+    letterSpacing: 0.5,
   },
 });

@@ -8,6 +8,22 @@ import {
 } from '../../delivery/types';
 import { Order } from '../../orders/types';
 import { mapDeliveryPickingToOrder } from '../../orders/utils/orderMapper';
+import { OrderService } from '../../orders/services/orderService';
+
+import { callOdooRpc } from '../../../app/config';
+
+const extractPickingsArray = (res: any): any[] => {
+  if (!res) return [];
+  if (Array.isArray(res)) return res;
+  if (Array.isArray(res.pickings)) return res.pickings;
+  if (Array.isArray(res.deliveries)) return res.deliveries;
+  if (Array.isArray(res.cancelled_pickings)) return res.cancelled_pickings;
+  if (Array.isArray(res.result)) return res.result;
+  if (Array.isArray(res.result?.pickings)) return res.result.pickings;
+  if (Array.isArray(res.result?.deliveries)) return res.result.deliveries;
+  if (Array.isArray(res.result?.cancelled_pickings)) return res.result.cancelled_pickings;
+  return [];
+};
 
 export class HomeActions {
   /**
@@ -17,14 +33,54 @@ export class HomeActions {
   static async getUnassignedOrders(): Promise<Order[]> {
     try {
       const res = await DeliveryApiService.getUnassignedOrders();
-      const list = Array.isArray(res?.result)
-        ? res.result
-        : Array.isArray(res?.pickings)
-        ? res.pickings
-        : Array.isArray(res)
-        ? res
-        : [];
-      return list.map(mapDeliveryPickingToOrder);
+      const list = extractPickingsArray(res);
+      if (list.length === 0) return [];
+
+      // Batch-fetch sale orders by origin name to get accurate amount_total, COD/online payment mode, and sale_order_id
+      const origins = list.map((item: any) => item.origin).filter(Boolean);
+      const saleMap = new Map<string, any>();
+      if (origins.length > 0) {
+        try {
+          const soRes: any = await callOdooRpc(
+            'sale.order',
+            'search_read',
+            [[['name', 'in', origins]]],
+            { fields: ['id', 'name', 'amount_total', 'amount_paid', 'client_order_ref', 'partner_id'] },
+          );
+          const soList = Array.isArray(soRes) ? soRes : soRes?.result;
+          if (Array.isArray(soList)) {
+            for (const so of soList) {
+              if (so.name) {
+                saleMap.set(so.name, so);
+              }
+            }
+          }
+        } catch (enrichErr) {
+          console.warn('HomeActions.getUnassignedOrders enrichment note:', enrichErr);
+        }
+      }
+
+      return list.map((item: any) => {
+        const so = item.origin ? saleMap.get(item.origin) : null;
+        let enriched = { ...item };
+        if (so) {
+          const clientRef = typeof so.client_order_ref === 'string' ? so.client_order_ref.toLowerCase() : '';
+          const isExplicitCod = clientRef.includes('cod') || clientRef.includes('cash');
+          const isPaidOnline = !isExplicitCod && (Number(so.amount_paid || 0) > 0 || clientRef.includes('upi') || clientRef.includes('online'));
+          const isCod = isExplicitCod || !isPaidOnline;
+
+          enriched = {
+            ...enriched,
+            sale_order_id: so.id,
+            amount_total: Number(so.amount_total || enriched.amount_total || 0),
+            is_cod: isCod,
+            payment_mode: isCod ? 'Cash on Delivery (COD)' : (so.client_order_ref || 'Online Paid'),
+            payment_status: isCod ? 'pending' : 'paid',
+            client_order_ref: so.client_order_ref,
+          };
+        }
+        return mapDeliveryPickingToOrder(enriched, 'unassigned');
+      });
     } catch (error) {
       console.warn('HomeActions.getUnassignedOrders error:', error);
       return [];
@@ -37,18 +93,9 @@ export class HomeActions {
    */
   static async getMyActiveDeliveries(driverUserId: number): Promise<Order[]> {
     try {
-      const res = await DeliveryApiService.getMyDeliveries(driverUserId);
-      const list = Array.isArray(res?.result)
-        ? res.result
-        : Array.isArray(res?.pickings)
-        ? res.pickings
-        : Array.isArray(res)
-        ? res
-        : [];
-      const orders = list.map(mapDeliveryPickingToOrder);
+      const orders = await OrderService.getMyDeliveries(driverUserId);
       return orders.filter((o: Order) => o.status !== 'delivered' && o.status !== 'cancelled');
     } catch (error) {
-
       console.warn('HomeActions.getMyActiveDeliveries error:', error);
       return [];
     }
@@ -95,7 +142,25 @@ export class HomeActions {
     try {
       const res = await DeliveryApiService.getPendingCashHandover(driverUserId);
       const data = res?.result !== undefined ? res.result : res;
-      return data || null;
+      if (!data) return null;
+
+      const handovers = Array.isArray(data.pending_handovers)
+        ? data.pending_handovers
+        : Array.isArray(data.orders)
+        ? data.orders
+        : [];
+
+      const total = Number(
+        data.total_pending_cash !== undefined
+          ? data.total_pending_cash
+          : handovers.reduce((acc: number, item: any) => acc + Number(item.total_amount || item.amount || 0), 0),
+      );
+
+      return {
+        ...data,
+        total_pending_cash: total,
+        orders: handovers,
+      };
     } catch (error) {
       console.warn('HomeActions.getPendingCashHandover error:', error);
       return null;

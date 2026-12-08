@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from 'react-native-vector-icons/Ionicons';
-import { GOOGLE_SETTINGS } from '../../../app/config';
+import { GOOGLE_SETTINGS, ODOO_CONFIG } from '../../../app/config';
 import { useTheme } from '../../../theme';
 import { AuthButton } from '../components/AuthButton';
 import { AuthInput } from '../components/AuthInput';
@@ -34,14 +34,47 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const { colors, borderRadius } = useTheme();
+  const { login, loginWithGoogle, isLoading, error, clearError } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showGooglePicker, setShowGooglePicker] = useState(false);
-  const { login, loginWithGoogle, isLoading, error, clearError } = useAuth();
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
 
   const handleLogin = async () => {
-    if (!email || !password) return;
-    const success = await login({ email, password });
+    setEmailError(null);
+    setPasswordError(null);
+    clearError();
+
+    let hasValidationErrors = false;
+    const cleanEmail = email.trim();
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    if (!cleanEmail) {
+      setEmailError('Email address is required');
+      hasValidationErrors = true;
+    } else if (!emailRegex.test(cleanEmail)) {
+      setEmailError('Please enter a valid email address');
+      hasValidationErrors = true;
+    }
+
+    if (!password) {
+      setPasswordError('Password is required');
+      hasValidationErrors = true;
+    } else if (password.length < 4) {
+      setPasswordError('Password must be at least 4 characters');
+      hasValidationErrors = true;
+    }
+
+    if (hasValidationErrors) return;
+
+    const success = await login({
+      db: ODOO_CONFIG.DB,
+      login: cleanEmail,
+      email: cleanEmail,
+      password,
+      app_type: 'delivery',
+    });
     if (success && onLoginSuccess) {
       onLoginSuccess();
     }
@@ -135,28 +168,34 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           ]}
         >
           <AuthInput
-            label="Email Address"
+            label="Email Address *"
             iconName="mail-outline"
-            placeholder="name@example.com"
+            placeholder="Enter email address"
             value={email}
             onChangeText={text => {
               setEmail(text);
+              if (emailError) setEmailError(null);
               if (error) clearError();
             }}
             autoCapitalize="none"
             keyboardType="email-address"
+            maxLength={80}
+            error={emailError || undefined}
           />
 
           <AuthInput
-            label="Password"
+            label="Password *"
             iconName="lock-closed-outline"
             placeholder="Enter your password"
             value={password}
             onChangeText={text => {
               setPassword(text);
+              if (passwordError) setPasswordError(null);
               if (error) clearError();
             }}
             secureTextEntry
+            maxLength={50}
+            error={passwordError || undefined}
             hasError={!!error}
           />
 
@@ -345,7 +384,7 @@ const styles = StyleSheet.create({
   forgotPassBtn: {
     alignSelf: 'flex-end',
     marginBottom: 16,
-    marginTop: -4,
+    marginTop: 0,
   },
   forgotPassText: {
     fontSize: 13,

@@ -6,8 +6,9 @@ import axiosInstance from './axios/AxiosInstance';
  * Matches the official Postman collection for LB Delivery Partner
  */
 export const ODOO_CONFIG = {
-  DB: 'odoo18',
-  UID: 15,
+  DB: 'home_delivery',
+  ALT_DB: 'odoo18',
+  UID: 2,
   PASSWORD: '1234',
   LOGIN: 'karthik.delivery@example.com',
   API_KEY: 'f0cdb9807be1d3368fa9b949004ada4e02fca716',
@@ -65,6 +66,30 @@ export async function callOdooRpc<T = any>(
     });
 
     if (response.data?.error) {
+      // Try authenticated session dataset fallback
+      try {
+        const sessionRes = await axiosInstance({
+          method: 'POST',
+          url: '/web/dataset/call_kw',
+          headers: ODOO_DEFAULT_HEADERS,
+          skipGlobalErrorToast: true,
+          data: {
+            jsonrpc: '2.0',
+            method: 'call',
+            params: {
+              model,
+              method,
+              args,
+              kwargs,
+            },
+            id: ++rpcCounter,
+          },
+        });
+        if (sessionRes.data?.result !== undefined) {
+          return sessionRes.data;
+        }
+      } catch (_) {}
+
       const err = response.data.error;
       const message =
         err.data?.message ||
@@ -76,6 +101,30 @@ export async function callOdooRpc<T = any>(
 
     return response.data;
   } catch (error) {
+    // Try authenticated session dataset fallback
+    try {
+      const sessionRes = await axiosInstance({
+        method: 'POST',
+        url: '/web/dataset/call_kw',
+        headers: ODOO_DEFAULT_HEADERS,
+        skipGlobalErrorToast: true,
+        data: {
+          jsonrpc: '2.0',
+          method: 'call',
+          params: {
+            model,
+            method,
+            args,
+            kwargs,
+          },
+          id: ++rpcCounter,
+        },
+      });
+      if (sessionRes.data?.result !== undefined) {
+        return sessionRes.data;
+      }
+    } catch (_) {}
+
     console.warn(`[Odoo RPC Note] (${model}.${method}):`, (error as any)?.message || error);
     throw error;
   }

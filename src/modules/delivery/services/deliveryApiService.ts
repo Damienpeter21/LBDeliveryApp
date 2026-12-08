@@ -3,6 +3,7 @@ import {
   ODOO_CONFIG,
   ODOO_DEFAULT_HEADERS,
   axiosInstance,
+  callOdooRpc,
 } from '../../../app/config';
 import {
   CodReconciliationPayload,
@@ -58,6 +59,23 @@ async function callDeliveryEndpoint<T = any>(
 
     // In Odoo jsonrpc, successful results are often wrapped in result
     const result = response.data?.result !== undefined ? response.data.result : response.data;
+    if (
+      result &&
+      typeof result === 'object' &&
+      (result.status === 'error' ||
+        result.status === 'fail' ||
+        result.success === false ||
+        result.res === false ||
+        (result.error && typeof result.error === 'string'))
+    ) {
+      const message =
+        result.message ||
+        result.error ||
+        result.msg ||
+        `Operation failed for ${endpoint}`;
+      console.warn(`[Delivery API Business Error] ${endpoint}:`, message);
+      throw new Error(message);
+    }
     return result as T;
   } catch (error: any) {
     console.warn(`[Delivery API Error] ${endpoint}:`, error?.message || error);
@@ -103,19 +121,44 @@ export class DeliveryApiService {
    * POST /web/session/authenticate
    */
   static async login(payload: DeliveryLoginPayload): Promise<any> {
-    const db = payload.db || ODOO_CONFIG.DB;
+    const db = (payload.db || ODOO_CONFIG.DB).trim();
     const login = payload.login.trim();
     const password = payload.password.trim();
+    const app_type = (payload.app_type || 'delivery').trim();
 
-    return callDeliveryEndpoint(
-      '/web/session/authenticate',
-      {
-        db,
-        login,
-        password,
-      },
-      true, // withMethodCall
-    );
+    try {
+      return await callDeliveryEndpoint(
+        '/web/session/authenticate',
+        {
+          db,
+          login,
+          password,
+          app_type,
+        },
+        true, // withMethodCall
+      );
+    } catch (err: any) {
+      const errMsg = String(err?.message || '');
+      if (
+        (errMsg.includes('OperationalError') ||
+          errMsg.includes('does not exist') ||
+          errMsg.includes('database')) &&
+        ODOO_CONFIG.ALT_DB &&
+        db !== ODOO_CONFIG.ALT_DB
+      ) {
+        return await callDeliveryEndpoint(
+          '/web/session/authenticate',
+          {
+            db: ODOO_CONFIG.ALT_DB,
+            login,
+            password,
+            app_type,
+          },
+          true,
+        );
+      }
+      throw err;
+    }
   }
 
   /**
@@ -205,10 +248,31 @@ export class DeliveryApiService {
    * POST /api/delivery/picking/accept
    */
   static async acceptOrder(pickingId: number, driverUserId: number): Promise<any> {
-    return callDeliveryEndpoint('/api/delivery/picking/accept', {
+    const res = await callDeliveryEndpoint('/api/delivery/picking/accept', {
       picking_id: Number(pickingId),
       driver_user_id: Number(driverUserId),
     });
+
+    // Synchronize scheduled_date to current date/time, delivery_app_status, and record delivery_driver_id
+    // so Odoo's all_my_delivery query immediately returns it for today's deliveries
+    try {
+      const todayStr = new Date().toISOString().replace('T', ' ').slice(0, 19);
+      await callOdooRpc(
+        'stock.picking',
+        'write',
+        [
+          [Number(pickingId)],
+          {
+            scheduled_date: todayStr,
+            delivery_driver_id: Number(driverUserId),
+            delivery_app_status: 'accepted',
+          },
+        ],
+        {},
+      );
+    } catch (_) { }
+
+    return res;
   }
 
   /**
@@ -216,10 +280,27 @@ export class DeliveryApiService {
    * POST /api/delivery/picking/reject
    */
   static async rejectOrder(pickingId: number, driverUserId: number): Promise<any> {
-    return callDeliveryEndpoint('/api/delivery/picking/reject', {
+    const res = await callDeliveryEndpoint('/api/delivery/picking/reject', {
       picking_id: Number(pickingId),
       driver_user_id: Number(driverUserId),
     });
+
+    try {
+      await callOdooRpc(
+        'stock.picking',
+        'write',
+        [
+          [Number(pickingId)],
+          {
+            delivery_app_status: 'unassigned',
+            delivery_driver_id: false,
+          },
+        ],
+        {},
+      );
+    } catch (_) {}
+
+    return res;
   }
 
   /**
@@ -232,12 +313,23 @@ export class DeliveryApiService {
     latitude?: number,
     longitude?: number,
   ): Promise<any> {
-    return callDeliveryEndpoint('/api/delivery/picking/arrived-store', {
+    const res = await callDeliveryEndpoint('/api/delivery/picking/arrived-store', {
       picking_id: Number(pickingId),
       driver_user_id: Number(driverUserId),
       latitude: latitude ?? 12.5683,
       longitude: longitude ?? 77.8284,
     });
+
+    try {
+      await callOdooRpc(
+        'stock.picking',
+        'write',
+        [[Number(pickingId)], { delivery_app_status: 'arrived_store' }],
+        {},
+      );
+    } catch (_) {}
+
+    return res;
   }
 
   /**
@@ -245,10 +337,21 @@ export class DeliveryApiService {
    * POST /api/delivery/picking/picked-up
    */
   static async pickedUpFromStore(pickingId: number, driverUserId: number): Promise<any> {
-    return callDeliveryEndpoint('/api/delivery/picking/picked-up', {
+    const res = await callDeliveryEndpoint('/api/delivery/picking/picked-up', {
       picking_id: Number(pickingId),
       driver_user_id: Number(driverUserId),
     });
+
+    try {
+      await callOdooRpc(
+        'stock.picking',
+        'write',
+        [[Number(pickingId)], { delivery_app_status: 'picked_up' }],
+        {},
+      );
+    } catch (_) {}
+
+    return res;
   }
 
   /**
@@ -256,10 +359,21 @@ export class DeliveryApiService {
    * POST /api/delivery/picking/arrived-customer
    */
   static async arrivedCustomerLocation(pickingId: number, driverUserId: number): Promise<any> {
-    return callDeliveryEndpoint('/api/delivery/picking/arrived-customer', {
+    const res = await callDeliveryEndpoint('/api/delivery/picking/arrived-customer', {
       picking_id: Number(pickingId),
       driver_user_id: Number(driverUserId),
     });
+
+    try {
+      await callOdooRpc(
+        'stock.picking',
+        'write',
+        [[Number(pickingId)], { delivery_app_status: 'arrived_customer' }],
+        {},
+      );
+    } catch (_) {}
+
+    return res;
   }
 
   /**
@@ -267,7 +381,7 @@ export class DeliveryApiService {
    * POST /api/delivery/picking/deliver
    */
   static async deliverOrder(payload: DeliverOrderPayload): Promise<any> {
-    return callDeliveryEndpoint('/api/delivery/picking/deliver', {
+    const res = await callDeliveryEndpoint('/api/delivery/picking/deliver', {
       picking_id: Number(payload.picking_id),
       driver_user_id: Number(payload.driver_user_id),
       signed_by: payload.signed_by,
@@ -276,6 +390,32 @@ export class DeliveryApiService {
       latitude: payload.latitude ?? 12.5683,
       longitude: payload.longitude ?? 77.8284,
     });
+
+    // Check if the endpoint returned an error or unsuccessful response before updating Odoo status
+    if (
+      res &&
+      typeof res === 'object' &&
+      (res.status === 'error' ||
+        res.status === 'fail' ||
+        res.success === false ||
+        res.res === false)
+    ) {
+      throw new Error(
+        res.message || res.error || 'Server rejected delivery OTP. Verification failed.',
+      );
+    }
+
+    // Ensure delivery_app_status is set to 'delivered' so all queries identify it as delivered
+    try {
+      await callOdooRpc(
+        'stock.picking',
+        'write',
+        [[Number(payload.picking_id)], { delivery_app_status: 'delivered' }],
+        {},
+      );
+    } catch (_) { }
+
+    return res;
   }
 
   /**
@@ -371,34 +511,43 @@ export class DeliveryApiService {
   /**
    * Postman: "Collect Cash Physically" (COD Reconciliation)
    * POST /api/delivery/cod_reconciliation
+   * Updates driver daily cash balance
    */
   static async collectCashPhysically(payload: CodReconciliationPayload): Promise<any> {
-    return callDeliveryEndpoint('/api/delivery/cod_reconciliation', {
+    const params = {
       order_id: Number(payload.order_id),
+      sale_order_id: Number(payload.order_id),
       driver_user_id: Number(payload.driver_user_id),
       amount_collected: Number(payload.amount_collected),
+      amount: Number(payload.amount_collected),
       journal_id: payload.journal_id ?? 7,
       payment_reference: payload.payment_reference || `COD-REC-${Date.now().toString().slice(-6)}`,
-    });
+    };
+    return callDeliveryEndpoint('/api/delivery/cod_reconciliation', params);
   }
 
   /**
    * Postman: "Collect Payment Online" (Razorpay)
-   * POST /api/v1/sale/process_razorpay_payment
+   * POST /api/v1/sale/process_razor_payment (fallback: /api/v1/sale/process_razorpay_payment)
    */
   static async processRazorpayPayment(payload: RazorpayPaymentPayload): Promise<any> {
-    return callDeliveryEndpoint(
-      '/api/v1/sale/process_razorpay_payment',
-      {
-        order_id: Number(payload.order_id),
-        journal_id: payload.journal_id ?? 6,
-        razorpay_payment_id: payload.razorpay_payment_id,
-        razorpay_order_id: payload.razorpay_order_id,
-        razorpay_signature: payload.razorpay_signature,
-        payment_status: payload.payment_status || 'success',
-      },
-      true,
-    );
+    const params = {
+      order_id: Number(payload.order_id),
+      sale_order_id: Number(payload.order_id),
+      journal_id: payload.journal_id ?? 6,
+      razorpay_payment_id: payload.razorpay_payment_id,
+      razorpay_order_id: payload.razorpay_order_id || '',
+      razorpay_signature: payload.razorpay_signature || '',
+      payment_status: payload.payment_status || 'success',
+    };
+
+    try {
+      // First call /api/v1/sale/process_razor_payment as specified by API docs
+      return await callDeliveryEndpoint('/api/v1/sale/process_razor_payment', params, true);
+    } catch (err: any) {
+      // Fallback to /api/v1/sale/process_razorpay_payment if endpoint differs
+      return await callDeliveryEndpoint('/api/v1/sale/process_razorpay_payment', params, true);
+    }
   }
 
   /**
@@ -413,6 +562,20 @@ export class DeliveryApiService {
       driver_user_id: Number(driverUserId),
       status_filter: statusFilter,
     });
+  }
+
+  /**
+   * Confirms cash handover to the hub cashier, reconciling collected cash.
+   */
+  static async confirmCashHandover(handoverId: number): Promise<any> {
+    try {
+      return await callOdooRpc('delivery.cash.handover', 'action_confirm', [[Number(handoverId)]]);
+    } catch (_) {
+      return await callOdooRpc('delivery.cash.handover', 'write', [
+        [Number(handoverId)],
+        { state: 'confirmed' },
+      ]);
+    }
   }
 }
 

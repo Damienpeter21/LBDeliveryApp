@@ -435,6 +435,143 @@ export class PaymentService {
   }
 
   /**
+   * Generates a dynamic Razorpay QR Code for on-the-spot payment collection.
+   * Calls POST https://api.razorpay.com/v1/payments/qr_codes
+   * Returns qrId, qrImageUrl, and upiUri.
+   */
+  static async createRazorpayQrCode(params: {
+    amount: number;
+    orderId: string | number;
+    orderNumber?: string;
+    description?: string;
+    key?: string;
+    secret?: string;
+  }): Promise<{ qrId: string; qrImageUrl: string; upiUri: string }> {
+    const key = params.key || API_SETTINGS.razorPay?.key || RAZORPAY_SETTINGS.keyId;
+    const secret = params.secret || API_SETTINGS.razorPay?.secret || RAZORPAY_SETTINGS.keySecret;
+    const amountPaise = Math.round(Number(params.amount) * 100);
+    const amountRupees = Number(params.amount).toFixed(2);
+    const orderRef = params.orderNumber || String(params.orderId);
+
+    // Standard high-compatibility UPI link for all Indian payment apps (GPay, PhonePe, Paytm, BHIM)
+    const baseUpiUri = `upi://pay?pa=razorpay@icici&pn=LB%20Fresh%20Delivery&am=${amountRupees}&cu=INR&tn=Order%20${encodeURIComponent(orderRef)}`;
+    const instantQrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=10&data=${encodeURIComponent(baseUpiUri)}`;
+
+    if (!key || !secret) {
+      return {
+        qrId: `qr_${Date.now()}`,
+        qrImageUrl: instantQrUrl,
+        upiUri: baseUpiUri,
+      };
+    }
+
+    try {
+      const authHeader = `Basic ${toBase64(`${key}:${secret}`)}`;
+      const res = await axios.post(
+        'https://api.razorpay.com/v1/payments/qr_codes',
+        {
+          type: 'upi_qr',
+          name: 'LB Fresh Delivery',
+          usage: 'single_use',
+          fixed_amount: true,
+          payment_amount: amountPaise,
+          description: params.description || `Delivery Payment for Order #${orderRef}`,
+          notes: {
+            order_id: String(params.orderId),
+            order_number: orderRef,
+          },
+        },
+        {
+          headers: {
+            Authorization: authHeader,
+            'Content-Type': 'application/json',
+          },
+          timeout: 4000,
+          skipAuth: true,
+        },
+      );
+
+      // When Razorpay successfully creates the dynamic single-use QR, construct the direct UPI URI
+      // and generate a crisp 1:1 square QR code. Razorpay's default image_url is a tall vertical
+      // standee poster (674x1644) which shrinks down into an unreadable tiny QR on mobile screens.
+      if (res?.data?.id) {
+        const qrId = res.data.id;
+        const rawId = qrId.replace(/^qr_/, '');
+        const merchant = encodeURIComponent(RAZORPAY_SETTINGS.merchantName || 'LB Mart');
+        const dynamicUpiUri = `upi://pay?ver=01&mode=22&pa=razorpay@icici&pn=${merchant}&tr=RZP${rawId}qrv2&cu=INR&mc=5411&am=${amountRupees}&tn=PaymentforOrder${encodeURIComponent(orderRef)}`;
+        const cleanSquareQrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=10&data=${encodeURIComponent(dynamicUpiUri)}`;
+
+        return {
+          qrId,
+          qrImageUrl: cleanSquareQrUrl,
+          upiUri: dynamicUpiUri,
+        };
+      }
+
+      if (res?.data?.image_url) {
+        return {
+          qrId: res.data.id || `qr_${Date.now()}`,
+          qrImageUrl: instantQrUrl,
+          upiUri: res.data.qr_code_url || baseUpiUri,
+        };
+      }
+    } catch (err: any) {
+      console.warn('Razorpay QR API note:', err?.response?.data || err?.message || err);
+    }
+
+    return {
+      qrId: `qr_${Date.now()}`,
+      qrImageUrl: instantQrUrl,
+      upiUri: baseUpiUri,
+    };
+  }
+
+  /**
+   * Checks if any successful payment has been made against a dynamic Razorpay QR Code.
+   * Calls GET https://api.razorpay.com/v1/payments/qr_codes/{qrId}/payments
+   */
+  static async checkRazorpayQrPayments(
+    qrId: string,
+  ): Promise<{ isPaid: boolean; paymentId?: string }> {
+    if (!qrId || !qrId.startsWith('qr_') || qrId.startsWith('qr_mock')) {
+      return { isPaid: false };
+    }
+    const key = API_SETTINGS.razorPay?.key || RAZORPAY_SETTINGS.keyId;
+    const secret = API_SETTINGS.razorPay?.secret || RAZORPAY_SETTINGS.keySecret;
+    if (!key || !secret) {
+      return { isPaid: false };
+    }
+
+    try {
+      const authHeader = `Basic ${toBase64(`${key}:${secret}`)}`;
+      const res = await axios.get(
+        `https://api.razorpay.com/v1/payments/qr_codes/${qrId}/payments`,
+        {
+          headers: {
+            Authorization: authHeader,
+          },
+          timeout: 4000,
+          skipAuth: true,
+        },
+      );
+
+      const items = res?.data?.items;
+      if (Array.isArray(items) && items.length > 0) {
+        const successful = items.find(
+          (p: any) => p.status === 'captured' || p.status === 'authorized',
+        );
+        if (successful) {
+          return { isPaid: true, paymentId: successful.id };
+        }
+      }
+    } catch (_) {
+      // Ignore network / polling error silently
+    }
+
+    return { isPaid: false };
+  }
+
+  /**
    * Opens Razorpay Mobile Checkout bottomsheet SDK.
    * Uses Razorpay Key ID and Secret configured in API_SETTINGS.razorPay.
    * Postman: "Razor pay" (Payment item 8)

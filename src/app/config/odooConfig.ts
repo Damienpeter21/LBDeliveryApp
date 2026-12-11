@@ -88,7 +88,7 @@ export async function callOdooRpc<T = any>(
         if (sessionRes.data?.result !== undefined) {
           return sessionRes.data;
         }
-      } catch (_) {}
+      } catch {}
 
       const err = response.data.error;
       const message =
@@ -123,7 +123,7 @@ export async function callOdooRpc<T = any>(
       if (sessionRes.data?.result !== undefined) {
         return sessionRes.data;
       }
-    } catch (_) {}
+    } catch {}
 
     console.warn(`[Odoo RPC Note] (${model}.${method}):`, (error as any)?.message || error);
     throw error;

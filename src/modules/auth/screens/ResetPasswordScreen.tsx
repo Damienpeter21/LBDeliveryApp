@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -6,15 +6,17 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from 'react-native-vector-icons/Ionicons';
+import { showSuccessToast } from '../../../components';
 import { useTheme } from '../../../theme';
 import { AuthButton } from '../components/AuthButton';
-import { AuthInput } from '../components/AuthInput';
+import { AppTextInputRef, AuthInput } from '../components/AuthInput';
 import { AuthLogo } from '../components/AuthLogo';
-import { useAuth } from '../hooks/useAuth';
+import { useAuth, useFocusOnScreenEnter } from '../hooks';
 
 interface ResetPasswordScreenProps {
   initialEmail?: string;
@@ -28,34 +30,65 @@ export const ResetPasswordScreen: React.FC<ResetPasswordScreenProps> = ({
   onResetSuccess,
 }) => {
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  const isTablet = windowWidth >= 600;
   const { colors, borderRadius } = useTheme();
 
   const [email, setEmail] = useState(initialEmail);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
-  const [isSuccess, setIsSuccess] = useState(false);
 
-  const { resetPassword, isLoading, error } = useAuth();
+  const { resetPassword, isLoading, error, clearError } = useAuth();
+
+  const emailRef = useRef<AppTextInputRef | null>(null);
+  const newPasswordRef = useRef<AppTextInputRef | null>(null);
+  const confirmPasswordRef = useRef<AppTextInputRef | null>(null);
+
+  useFocusOnScreenEnter(initialEmail ? newPasswordRef : emailRef, true, 180);
+
+  const passwordRules = useMemo(() => {
+    const hasMinLength = newPassword.length >= 6;
+    const hasLetter = /[A-Za-z]/.test(newPassword);
+    const hasNumber = /\d/.test(newPassword);
+    const matchesConfirm =
+      Boolean(newPassword) && Boolean(confirmPassword) && newPassword === confirmPassword;
+    return [
+      { key: 'length', label: 'At least 6 characters', met: hasMinLength },
+      { key: 'letter', label: 'Contains at least one letter', met: hasLetter },
+      { key: 'number', label: 'Contains at least one number', met: hasNumber },
+      { key: 'match', label: 'Passwords match', met: matchesConfirm },
+    ];
+  }, [confirmPassword, newPassword]);
+
+  const allRulesMet = useMemo(() => passwordRules.every(r => r.met), [passwordRules]);
 
   const handleReset = async () => {
     setValidationError(null);
+    clearError();
     const trimmedEmail = email.trim();
 
     if (!trimmedEmail) {
-      setValidationError('Email is required');
+      setValidationError('Email address is required');
       return;
     }
-    if (newPassword && confirmPassword && newPassword !== confirmPassword) {
-      setValidationError('Passwords do not match');
+    if (!allRulesMet) {
+      setValidationError('Please meet all password requirements');
       return;
     }
 
-    const success = await resetPassword(trimmedEmail);
+    const success = await resetPassword(trimmedEmail, newPassword);
     if (success) {
-      setIsSuccess(true);
+      setNewPassword('');
+      setConfirmPassword('');
+      showSuccessToast(
+        'Password Reset Successful',
+        'You can now sign in with your new password.',
+      );
       if (onResetSuccess) {
         onResetSuccess();
+      } else if (onNavigateToLogin) {
+        onNavigateToLogin();
       }
     }
   };
@@ -76,71 +109,47 @@ export const ResetPasswordScreen: React.FC<ResetPasswordScreenProps> = ({
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Top Navigation Row */}
-        <View style={styles.topNavRow}>
-          {onNavigateToLogin ? (
-            <TouchableOpacity
-              onPress={onNavigateToLogin}
-              activeOpacity={0.7}
-              style={[
-                styles.backBtn,
-                { backgroundColor: colors.surfaceVariant, borderColor: colors.border },
-              ]}
-            >
-              <Ionicons name="chevron-back" size={20} color={colors.textPrimary} />
-            </TouchableOpacity>
-          ) : (
-            <View style={{ width: 38 }} />
-          )}
+        <View style={isTablet ? styles.tabletCenterContainer : styles.fullWidthContainer}>
+          {/* Top Navigation Row */}
+          <View style={styles.topNavRow}>
+            {onNavigateToLogin ? (
+              <TouchableOpacity
+                onPress={() => {
+                  setNewPassword('');
+                  setConfirmPassword('');
+                  clearError();
+                  onNavigateToLogin();
+                }}
+                activeOpacity={0.7}
+                style={[
+                  styles.backBtn,
+                  { backgroundColor: colors.surfaceVariant, borderColor: colors.border },
+                ]}
+              >
+                <Ionicons name="chevron-back" size={20} color={colors.textPrimary} />
+              </TouchableOpacity>
+            ) : (
+              <View style={styles.navPlaceholder} />
+            )}
 
-          <View style={[styles.badgePill, { backgroundColor: colors.surfaceVariant }]}>
-            <Text style={[styles.badgePillText, { color: colors.primary }]}>NEW PASSWORD</Text>
+            <View style={[styles.badgePill, { backgroundColor: colors.surfaceVariant }]}>
+              <Text style={[styles.badgePillText, { color: colors.primary }]}>NEW PASSWORD</Text>
+            </View>
           </View>
-        </View>
 
-        {/* Brand Logo Header */}
-        <AuthLogo size="medium" tagline="Set a new secure password for your account" />
+          {/* Brand Logo Header */}
+          <AuthLogo size="medium" tagline="Set a new secure password for your account" />
 
-        {/* Header */}
-        <View style={styles.headerSection}>
-          <Text style={[styles.title, { color: colors.textPrimary }]}>
-            Confirm Reset
-          </Text>
-          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-            Confirm your registered email to reset your credentials and secure your account.
-          </Text>
-        </View>
-
-        {isSuccess ? (
-          <View
-            style={[
-              styles.successCard,
-              {
-                backgroundColor: colors.card,
-                borderColor: colors.secondary,
-                borderRadius: borderRadius.xl,
-              },
-            ]}
-          >
-            <Ionicons
-              name="checkmark-circle"
-              size={52}
-              color={colors.primary}
-              style={{ marginBottom: 12 }}
-            />
-            <Text style={[styles.successTitle, { color: colors.textPrimary }]}>
-              Password Reset Complete!
+          {/* Header */}
+          <View style={styles.headerSection}>
+            <Text style={[styles.title, { color: colors.textPrimary }]}>
+              Create New Password
             </Text>
-            <Text style={[styles.successText, { color: colors.textSecondary }]}>
-              Your account password request for <Text style={{ fontWeight: '700', color: colors.textPrimary }}>{email}</Text> has been processed successfully by Odoo. You can now sign in.
+            <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+              Enter your registered email and choose a strong new password.
             </Text>
-            <AuthButton
-              title="Proceed to Sign In"
-              onPress={onNavigateToLogin}
-              style={{ marginTop: 20, width: '100%' }}
-            />
           </View>
-        ) : (
+
           <View
             style={[
               styles.card,
@@ -152,55 +161,114 @@ export const ResetPasswordScreen: React.FC<ResetPasswordScreenProps> = ({
             ]}
           >
             <AuthInput
-              label="Registered Email"
+              inputRef={emailRef}
+              label="Registered Email *"
               iconName="mail-outline"
-              placeholder="name@example.com"
+              placeholder="Enter registered email"
               value={email}
-              onChangeText={setEmail}
+              onChangeText={text => {
+                setEmail(text);
+                if (validationError) setValidationError(null);
+              }}
               autoCapitalize="none"
               keyboardType="email-address"
+              returnKeyType="next"
+              autoFocus={!initialEmail}
+              onSubmitEditing={() => newPasswordRef.current?.focus()}
             />
 
             <AuthInput
-              label="New Password"
+              inputRef={newPasswordRef}
+              label="New Password *"
               iconName="lock-closed-outline"
-              placeholder="Enter new password (optional)"
+              placeholder="Enter new password"
               value={newPassword}
-              onChangeText={setNewPassword}
+              onChangeText={text => {
+                setNewPassword(text);
+                if (validationError) setValidationError(null);
+              }}
               secureTextEntry
+              returnKeyType="next"
+              autoFocus={Boolean(initialEmail)}
+              onSubmitEditing={() => confirmPasswordRef.current?.focus()}
             />
 
             <AuthInput
-              label="Confirm New Password"
+              inputRef={confirmPasswordRef}
+              label="Confirm New Password *"
               iconName="shield-checkmark-outline"
-              placeholder="Re-enter new password"
+              placeholder="Enter confirm new password"
               value={confirmPassword}
-              onChangeText={setConfirmPassword}
+              onChangeText={text => {
+                setConfirmPassword(text);
+                if (validationError) setValidationError(null);
+              }}
               secureTextEntry
+              returnKeyType="done"
+              onSubmitEditing={handleReset}
               error={validationError || error || undefined}
             />
 
+            <View
+              style={[
+                styles.checklistBox,
+                {
+                  backgroundColor: colors.surfaceVariant,
+                  borderColor: colors.border,
+                  borderRadius: borderRadius.md,
+                },
+              ]}
+            >
+              <Text style={[styles.checklistTitle, { color: colors.textPrimary }]}>
+                Password Requirements
+              </Text>
+              {passwordRules.map(rule => (
+                <View key={rule.key} style={styles.checklistRow}>
+                  <Ionicons
+                    name={rule.met ? 'checkmark-circle' : 'ellipse-outline'}
+                    size={15}
+                    color={rule.met ? colors.success : colors.textTertiary}
+                    style={styles.checklistIcon}
+                  />
+                  <Text
+                    style={[
+                      styles.checklistText,
+                      { color: rule.met ? colors.success : colors.textSecondary },
+                    ]}
+                  >
+                    {rule.label}
+                  </Text>
+                </View>
+              ))}
+            </View>
+
             <AuthButton
-              title="Reset Password Now"
+              title="Reset Password"
+              loadingTitle="Resetting Password..."
               loading={isLoading}
-              disabled={!email.trim()}
+              disabled={!email.trim() || !allRulesMet}
               onPress={handleReset}
             />
           </View>
-        )}
 
-        {onNavigateToLogin && !isSuccess && (
-          <View style={styles.footerContainer}>
-            <Text style={[styles.footerText, { color: colors.textSecondary }]}>
-              Remembered your password?
-            </Text>
-            <TouchableOpacity onPress={onNavigateToLogin}>
-              <Text style={[styles.footerLink, { color: colors.primary }]}>
-                Sign In
+          {onNavigateToLogin ? (
+            <View style={styles.footerContainer}>
+              <Text style={[styles.footerText, { color: colors.textSecondary }]}>
+                Remembered your password?
               </Text>
-            </TouchableOpacity>
-          </View>
-        )}
+              <TouchableOpacity
+                onPress={() => {
+                  setNewPassword('');
+                  setConfirmPassword('');
+                  clearError();
+                  onNavigateToLogin();
+                }}
+              >
+                <Text style={[styles.footerLink, { color: colors.primary }]}>Sign In</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+        </View>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -214,11 +282,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     flexGrow: 1,
   },
+  fullWidthContainer: {
+    width: '100%',
+  },
+  tabletCenterContainer: {
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
+  },
   topNavRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 18,
+    marginBottom: 14,
+  },
+  navPlaceholder: {
+    width: 38,
   },
   backBtn: {
     width: 38,
@@ -231,7 +310,7 @@ const styles = StyleSheet.create({
   badgePill: {
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 6,
+    borderRadius: 8,
   },
   badgePillText: {
     fontSize: 11,
@@ -239,19 +318,19 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   headerSection: {
-    marginBottom: 20,
+    marginBottom: 14,
   },
   title: {
-    fontSize: 26,
+    fontSize: 22,
     fontWeight: '800',
-    marginBottom: 6,
+    marginBottom: 4,
   },
   subtitle: {
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 13.5,
+    lineHeight: 19,
   },
   card: {
-    padding: 20,
+    padding: 18,
     borderWidth: 1,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
@@ -259,38 +338,39 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     elevation: 3,
   },
-  successCard: {
-    padding: 24,
-    borderWidth: 1.5,
+  checklistBox: {
+    borderWidth: 1,
+    padding: 10,
+    marginBottom: 10,
+    gap: 5,
+  },
+  checklistTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    marginBottom: 2,
+  },
+  checklistRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
-    elevation: 3,
   },
-  successTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-    marginBottom: 8,
-    textAlign: 'center',
+  checklistIcon: {
+    marginRight: 6,
   },
-  successText: {
-    fontSize: 14,
-    textAlign: 'center',
-    lineHeight: 20,
+  checklistText: {
+    fontSize: 12,
+    fontWeight: '600',
   },
   footerContainer: {
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 24,
+    marginTop: 20,
   },
   footerText: {
-    fontSize: 14,
+    fontSize: 13.5,
   },
   footerLink: {
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: '800',
     marginLeft: 6,
   },

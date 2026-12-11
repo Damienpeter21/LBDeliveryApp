@@ -26,7 +26,15 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
   loading = false,
   disabled = false,
 }) => {
-  const { colors, isDark } = useTheme();
+  const { isDark } = useTheme();
+
+  const buttonThemeStyle = {
+    backgroundColor: isDark ? '#1F1F1F' : '#FFFFFF',
+    borderColor: isDark ? '#3C4043' : '#DADCE0',
+  };
+  const textThemeStyle = {
+    color: isDark ? '#E8EAED' : '#3C4043',
+  };
 
   return (
     <TouchableOpacity
@@ -35,36 +43,23 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
       disabled={disabled || loading}
       style={[
         styles.button,
-        {
-          backgroundColor: isDark ? '#1F1F1F' : '#FFFFFF',
-          borderColor: isDark ? '#3C4043' : '#DADCE0',
-          shadowColor: '#000000',
-        },
+        buttonThemeStyle,
         disabled && styles.disabled,
       ]}
     >
       {loading ? (
-        <ActivityIndicator size="small" color="#4285F4" />
+        <View style={styles.contentRow}>
+          <ActivityIndicator size="small" color="#4285F4" style={styles.loadingSpinner} />
+          <Text style={[styles.buttonText, textThemeStyle]}>Signing In...</Text>
+        </View>
       ) : (
         <View style={styles.contentRow}>
-          {/* Authentic Google 'G' Multi-Color Emblem */}
           <View style={styles.logoContainer}>
             <View style={styles.googleIconWrapper}>
               <Ionicons name="logo-google" size={19} color="#EA4335" />
             </View>
           </View>
-
-          {/* Standard Text */}
-          <Text
-            style={[
-              styles.buttonText,
-              {
-                color: isDark ? '#E8EAED' : '#3C4043',
-              },
-            ]}
-          >
-            {title}
-          </Text>
+          <Text style={[styles.buttonText, textThemeStyle]}>{title}</Text>
         </View>
       )}
     </TouchableOpacity>
@@ -73,13 +68,14 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
 
 const styles = StyleSheet.create({
   button: {
-    height: 48,
-    borderRadius: 24, // Google Standard Pill Style
+    height: 44,
+    borderRadius: 22,
     borderWidth: 1,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 16,
     width: '100%',
+    shadowColor: '#000000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.08,
     shadowRadius: 3,
@@ -89,6 +85,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  loadingSpinner: {
+    marginRight: 8,
   },
   logoContainer: {
     marginRight: 12,

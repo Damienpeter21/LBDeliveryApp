@@ -28,13 +28,12 @@ export const AddressListScreen: React.FC<AddressListScreenProps> = ({
   onSelectAndReturn,
 }) => {
   const insets = useSafeAreaInsets();
-  const { colors, spacing, borderRadius } = useTheme();
+  const { colors, borderRadius } = useTheme();
   const {
     addresses,
     selectedAddress,
     loading,
     deleteAddress,
-    setDefaultAddress,
     selectAddress,
     refreshAddresses,
   } = useAddress();

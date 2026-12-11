@@ -138,7 +138,7 @@ export const PaymentScreen: React.FC<PaymentScreenProps> = ({
         if (storedUserKey && !isNaN(Number(storedUserKey))) {
           orderId = Number(storedUserKey);
         }
-      } catch (_) {}
+      } catch {}
     }
     if (!orderId) {
       try {
@@ -146,7 +146,7 @@ export const PaymentScreen: React.FC<PaymentScreenProps> = ({
         if (storedId && !isNaN(Number(storedId))) {
           orderId = Number(storedId);
         }
-      } catch (_) {}
+      } catch {}
     }
     if (!orderId && partnerId) {
       try {
@@ -155,7 +155,7 @@ export const PaymentScreen: React.FC<PaymentScreenProps> = ({
         if (draftCarts.length > 0 && draftCarts[0]?.id) {
           orderId = Number(draftCarts[0].id);
         }
-      } catch (_) {}
+      } catch {}
     }
 
     try {
@@ -227,7 +227,7 @@ export const PaymentScreen: React.FC<PaymentScreenProps> = ({
         if (orderId && typeof orderId === 'number') {
           try {
             await CartService.clearCart(orderId);
-          } catch (_) {}
+          } catch {}
         }
 
         const orderPayload = {
@@ -380,17 +380,17 @@ export const PaymentScreen: React.FC<PaymentScreenProps> = ({
               if (typeof rpErr.description === 'string' && rpErr.description.trim().startsWith('{')) {
                 try {
                   parsedErrorObj = JSON.parse(rpErr.description);
-                } catch (_) {}
+                } catch {}
               }
               if (!parsedErrorObj && rpErr.error && typeof rpErr.error === 'object') {
                 parsedErrorObj = rpErr.error;
               } else if (!parsedErrorObj && typeof rpErr.error === 'string' && rpErr.error.trim().startsWith('{')) {
                 try {
                   parsedErrorObj = JSON.parse(rpErr.error);
-                } catch (_) {}
+                } catch {}
               }
             }
-          } catch (_) {}
+          } catch {}
 
           const lowerRaw = (rawErrorStr + ' ' + (rpErr?.description || '') + ' ' + (rpErr?.message || '')).toLowerCase();
           const errSource = String(parsedErrorObj?.error?.source || parsedErrorObj?.source || rpErr?.source || '');

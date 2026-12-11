@@ -100,7 +100,7 @@ const formatDateRange = (from?: string | boolean, to?: string | boolean): string
 };
 
 export const BannerSlider: React.FC<BannerSliderProps> = ({ banners: apiBanners, onPressBanner }) => {
-  const { colors, spacing, borderRadius, isDark } = useTheme();
+  const { colors, spacing, isDark } = useTheme();
   const scrollRef = useRef<any>(null);
   const [activeIndex, setActiveIndex] = useState<number>(0);
   const activeIndexRef = useRef<number>(0);

@@ -1,7 +1,6 @@
 // src/components/common/AlertDialog.tsx
 import React from 'react';
 import {
-  Animated,
   Dimensions,
   Modal,
   StyleSheet,

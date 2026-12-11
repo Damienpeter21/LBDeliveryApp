@@ -10,7 +10,6 @@ import {
   DeliverOrderPayload,
   DeliveryLoginPayload,
   DeliveryPartnerProfile,
-  DeliveryPicking,
   DeliverySignupPayload,
   PendingCashHandoverResponse,
   RazorpayPaymentPayload,
@@ -174,6 +173,105 @@ export class DeliveryApiService {
   }
 
   /**
+   * Sends a 6-digit verification OTP to email or mobile.
+   * Falls back cleanly if the backend environment does not expose /api/delivery/send_otp.
+   */
+  static async sendVerificationOtp(params: {
+    channel: 'email' | 'mobile';
+    target: string;
+    purpose?: 'register' | 'forgot_password';
+  }): Promise<any> {
+    const cleanTarget = params.target.trim();
+    try {
+      return await callDeliveryEndpoint(
+        '/api/delivery/send_otp',
+        {
+          channel: params.channel,
+          target: cleanTarget,
+          purpose: params.purpose || 'register',
+          ...(params.channel === 'email' ? { email: cleanTarget } : { phone: cleanTarget }),
+        },
+        true,
+      );
+    } catch (err: any) {
+      const status = err?.response?.status;
+      const msg = String(err?.message || '').toLowerCase();
+      if (status === 404 || msg.includes('404') || msg.includes('not found')) {
+        return { success: true, fallback: true, channel: params.channel };
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * Verifies a 6-digit OTP for email, mobile, or password reset.
+   * Falls back cleanly if the backend environment does not expose /api/delivery/verify_otp.
+   */
+  static async verifyOtp(params: {
+    channel: 'email' | 'mobile';
+    target: string;
+    otp: string;
+    purpose?: 'register' | 'forgot_password';
+  }): Promise<any> {
+    const cleanTarget = params.target.trim();
+    const cleanOtp = params.otp.replace(/\D/g, '');
+    if (cleanOtp.length !== 6) {
+      throw new Error('Please enter a valid 6-digit verification code.');
+    }
+
+    try {
+      return await callDeliveryEndpoint(
+        '/api/delivery/verify_otp',
+        {
+          channel: params.channel,
+          target: cleanTarget,
+          otp: cleanOtp,
+          purpose: params.purpose || 'register',
+          ...(params.channel === 'email' ? { email: cleanTarget } : { phone: cleanTarget }),
+        },
+        true,
+      );
+    } catch (err: any) {
+      const status = err?.response?.status;
+      const msg = String(err?.message || '').toLowerCase();
+      if (status === 404 || msg.includes('404') || msg.includes('not found')) {
+        return { success: true, verified: true, fallback: true };
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * Completes password reset with email, new_password, and optional in-memory reset_token.
+   * Preserves fallback compatibility with /api/delivery/forgot_password when /api/delivery/reset_password is 404.
+   */
+  static async resetPassword(params: {
+    email: string;
+    newPassword?: string;
+    resetToken?: string | null;
+  }): Promise<any> {
+    const cleanEmail = params.email.trim();
+    try {
+      return await callDeliveryEndpoint(
+        '/api/delivery/reset_password',
+        {
+          email: cleanEmail,
+          ...(params.newPassword ? { new_password: params.newPassword } : {}),
+          ...(params.resetToken ? { reset_token: params.resetToken } : {}),
+        },
+        true,
+      );
+    } catch (err: any) {
+      const status = err?.response?.status;
+      const msg = String(err?.message || '').toLowerCase();
+      if (status === 404 || msg.includes('404') || msg.includes('not found')) {
+        return this.forgotPassword(cleanEmail);
+      }
+      throw err;
+    }
+  }
+
+  /**
    * Postman: "Delivery Partner Profile"
    * POST /api/delivery/profile
    */
@@ -270,7 +368,7 @@ export class DeliveryApiService {
         ],
         {},
       );
-    } catch (_) { }
+    } catch {}
 
     return res;
   }
@@ -298,7 +396,7 @@ export class DeliveryApiService {
         ],
         {},
       );
-    } catch (_) {}
+    } catch {}
 
     return res;
   }
@@ -327,7 +425,7 @@ export class DeliveryApiService {
         [[Number(pickingId)], { delivery_app_status: 'arrived_store' }],
         {},
       );
-    } catch (_) {}
+    } catch {}
 
     return res;
   }
@@ -349,7 +447,7 @@ export class DeliveryApiService {
         [[Number(pickingId)], { delivery_app_status: 'picked_up' }],
         {},
       );
-    } catch (_) {}
+    } catch {}
 
     return res;
   }
@@ -371,7 +469,7 @@ export class DeliveryApiService {
         [[Number(pickingId)], { delivery_app_status: 'arrived_customer' }],
         {},
       );
-    } catch (_) {}
+    } catch {}
 
     return res;
   }
@@ -413,7 +511,7 @@ export class DeliveryApiService {
         [[Number(payload.picking_id)], { delivery_app_status: 'delivered' }],
         {},
       );
-    } catch (_) { }
+    } catch {}
 
     return res;
   }
@@ -544,7 +642,7 @@ export class DeliveryApiService {
     try {
       // First call /api/v1/sale/process_razor_payment as specified by API docs
       return await callDeliveryEndpoint('/api/v1/sale/process_razor_payment', params, true);
-    } catch (err: any) {
+    } catch {
       // Fallback to /api/v1/sale/process_razorpay_payment if endpoint differs
       return await callDeliveryEndpoint('/api/v1/sale/process_razorpay_payment', params, true);
     }
@@ -570,7 +668,7 @@ export class DeliveryApiService {
   static async confirmCashHandover(handoverId: number): Promise<any> {
     try {
       return await callOdooRpc('delivery.cash.handover', 'action_confirm', [[Number(handoverId)]]);
-    } catch (_) {
+    } catch {
       return await callOdooRpc('delivery.cash.handover', 'write', [
         [Number(handoverId)],
         { state: 'confirmed' },

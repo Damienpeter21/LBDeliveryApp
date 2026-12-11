@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -26,12 +25,12 @@ const SHIFT_STORAGE_KEY = '@lb_delivery_shift_checked_in';
 
 export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({ onBack }) => {
   const insets = useSafeAreaInsets();
-  const { colors, borderRadius, isDark } = useTheme();
+  const { colors, borderRadius } = useTheme();
   const { user } = useAuth();
   const { showStatusModal } = useStatusModal();
   const driverUserId = user?.userId || Number(user?.id) || 14;
 
-  const [loading, setLoading] = useState(true);
+  const [_loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   // Fully online application: default driver to Online
@@ -182,7 +181,7 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({ onBack }) =>
             style={[
               styles.actionButton,
               {
-                backgroundColor: isCheckedIn ? '#DC2626' : colors.primary,
+                backgroundColor: isCheckedIn ? colors.error : colors.primary,
               },
             ]}
             onPress={handleToggleCheckIn}
@@ -190,16 +189,21 @@ export const AttendanceScreen: React.FC<AttendanceScreenProps> = ({ onBack }) =>
             activeOpacity={0.8}
           >
             {actionLoading ? (
-              <ActivityIndicator color="#FFFFFF" />
+              <View style={styles.btnInnerRow}>
+                <ActivityIndicator color={colors.onPrimary} size="small" style={styles.btnIcon} />
+                <Text style={[styles.actionButtonText, { color: colors.onPrimary }]}>
+                  {isCheckedIn ? 'Ending Shift...' : 'Starting Shift...'}
+                </Text>
+              </View>
             ) : (
               <View style={styles.btnInnerRow}>
                 <Ionicons
                   name={isCheckedIn ? 'log-out-outline' : 'log-in-outline'}
-                  size={20}
-                  color="#FFFFFF"
-                  style={{ marginRight: 8 }}
+                  size={19}
+                  color={colors.onPrimary}
+                  style={styles.btnIcon}
                 />
-                <Text style={styles.actionButtonText}>
+                <Text style={[styles.actionButtonText, { color: colors.onPrimary }]}>
                   {isCheckedIn ? 'End Shift (Check Out)' : 'Start Shift (Check In)'}
                 </Text>
               </View>
@@ -302,7 +306,7 @@ const styles = StyleSheet.create({
     marginTop: 3,
   },
   actionButton: {
-    paddingVertical: 14,
+    height: 44,
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
@@ -311,9 +315,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
+  btnIcon: {
+    marginRight: 8,
+  },
   actionButtonText: {
     color: '#FFFFFF',
-    fontSize: 15,
+    fontSize: 14.5,
     fontWeight: '800',
   },
   kpiCard: {

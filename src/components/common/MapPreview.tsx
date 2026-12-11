@@ -30,7 +30,7 @@ export const MapPreview: React.FC<MapPreviewProps> = ({
   showControls = true,
   showPin = true,
   badgeText = 'DELIVERY LOCATION PIN',
-  onRefresh,
+  onRefresh: _onRefresh,
   style,
 }) => {
   const { isDark, borderRadius } = useTheme();

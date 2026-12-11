@@ -1,5 +1,5 @@
 // src/modules/profile/screens/EditProfileScreen.tsx
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -9,13 +9,14 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { AppHeader, Skeleton, useStatusModal } from '../../../components';
 import { useTheme } from '../../../theme';
-import { useAuth } from '../../auth';
+import { useAuth, useFocusOnScreenEnter } from '../../auth';
 import { CustomerService } from '../services/customerService';
 
 interface EditProfileScreenProps {
@@ -24,6 +25,8 @@ interface EditProfileScreenProps {
 
 export const EditProfileScreen: React.FC<EditProfileScreenProps> = ({ onBack }) => {
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  const isTablet = windowWidth >= 600;
   const { colors, borderRadius } = useTheme();
   const { user, updateUser } = useAuth();
   const { showStatusModal } = useStatusModal();
@@ -34,9 +37,17 @@ export const EditProfileScreen: React.FC<EditProfileScreenProps> = ({ onBack }) 
   const [vehicleType, setVehicleType] = useState(user?.vehicle_type || 'Scooty');
   const [vehicleNumber, setVehicleNumber] = useState(user?.vehicle_number || '');
   const [licenseNumber, setLicenseNumber] = useState(user?.license_number || '');
+  const [focusedField, setFocusedField] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const nameRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
+  const phoneRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
+  const vehicleNumberRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
+  const licenseNumberRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
+
+  useFocusOnScreenEnter(nameRef, Boolean(name) || !fetching, 180);
 
   // Fetch latest profile from Odoo on mount
   useEffect(() => {
@@ -46,7 +57,6 @@ export const EditProfileScreen: React.FC<EditProfileScreenProps> = ({ onBack }) 
     setFetching(true);
     const uId = Number(user.userId || user.id || 15);
 
-    // Try Delivery Partner Profile API first
     import('../../delivery/services/deliveryApiService').then(({ DeliveryApiService }) => {
       DeliveryApiService.getProfile(uId)
         .then(profile => {
@@ -60,7 +70,6 @@ export const EditProfileScreen: React.FC<EditProfileScreenProps> = ({ onBack }) 
           }
         })
         .catch(() => {
-          // Fallback to customer profile
           CustomerService.getUserProfile(user.id)
             .then(res => {
               const profile = Array.isArray(res?.result) ? res.result[0] : res?.result;
@@ -94,9 +103,9 @@ export const EditProfileScreen: React.FC<EditProfileScreenProps> = ({ onBack }) 
 
     const cleanPhone = phone.trim().replace(/\s+/g, '');
     if (!cleanPhone) {
-      newErrors.phone = 'Phone number is required';
+      newErrors.phone = 'Mobile number is required';
     } else if (!/^[+]?[0-9]{10,13}$/.test(cleanPhone)) {
-      newErrors.phone = 'Enter valid phone number (10-13 digits)';
+      newErrors.phone = 'Enter valid 10-digit mobile number';
     }
 
     if (vehicleNumber.trim() && vehicleNumber.trim().length < 4) {
@@ -119,7 +128,6 @@ export const EditProfileScreen: React.FC<EditProfileScreenProps> = ({ onBack }) 
 
     setLoading(true);
     try {
-      // 1. Update res.users profile
       if (user?.id) {
         await CustomerService.updateUserProfile(user.id, {
           name: name.trim(),
@@ -127,7 +135,6 @@ export const EditProfileScreen: React.FC<EditProfileScreenProps> = ({ onBack }) 
         });
       }
 
-      // 2. Update res.partner details
       const partnerId = (user as any)?.partner_id?.[0] || user?.id;
       if (partnerId) {
         await CustomerService.updateCustomerProfile(partnerId, {
@@ -136,7 +143,6 @@ export const EditProfileScreen: React.FC<EditProfileScreenProps> = ({ onBack }) 
         });
       }
 
-      // 3. Update local auth context
       updateUser({
         name: name.trim(),
         phone: phone.trim(),
@@ -152,8 +158,7 @@ export const EditProfileScreen: React.FC<EditProfileScreenProps> = ({ onBack }) 
         buttonText: 'OK',
         onConfirm: onBack,
       });
-    } catch (err: any) {
-      // Even if remote write has permissions issue, update local profile state smoothly
+    } catch {
       updateUser({
         name: name.trim(),
         phone: phone.trim(),
@@ -179,7 +184,7 @@ export const EditProfileScreen: React.FC<EditProfileScreenProps> = ({ onBack }) 
 
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={{ flex: 1 }}
+        style={styles.keyboardFlex}
       >
         <ScrollView
           contentContainerStyle={[
@@ -189,285 +194,355 @@ export const EditProfileScreen: React.FC<EditProfileScreenProps> = ({ onBack }) 
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Avatar Hero */}
-          <View style={styles.avatarSection}>
-            <View
+          <View style={isTablet ? styles.tabletCenterContainer : styles.fullWidthContainer}>
+            {/* Avatar Hero */}
+            <View style={styles.avatarSection}>
+              <View style={[styles.avatarCircle, { backgroundColor: colors.primary }]}>
+                <Text style={[styles.avatarInitial, { color: colors.onPrimary }]}>
+                  {name.trim() ? name.trim().charAt(0).toUpperCase() : 'U'}
+                </Text>
+              </View>
+              <Text style={[styles.avatarHint, { color: colors.textSecondary }]}>
+                {user?.role ? user.role.toUpperCase() : 'LB DELIVERY PARTNER'}
+              </Text>
+              {fetching && !name ? (
+                <View style={styles.skeletonHint}>
+                  <Skeleton width={120} height={12} borderRadius={4} />
+                </View>
+              ) : null}
+            </View>
+
+            {/* Form Card / Skeleton */}
+            {fetching && !name ? (
+              <View
+                style={[
+                  styles.formCard,
+                  styles.skeletonCard,
+                  {
+                    backgroundColor: colors.card,
+                    borderColor: colors.border,
+                    borderRadius: borderRadius.xl,
+                  },
+                ]}
+              >
+                {[1, 2, 3].map(i => (
+                  <View key={i} style={styles.skeletonItem}>
+                    <Skeleton width={90} height={14} borderRadius={4} />
+                    <Skeleton width="100%" height={42} borderRadius={borderRadius.md} />
+                  </View>
+                ))}
+              </View>
+            ) : (
+              <View
+                style={[
+                  styles.formCard,
+                  {
+                    backgroundColor: colors.card,
+                    borderColor: colors.border,
+                    borderRadius: borderRadius.xl,
+                  },
+                ]}
+              >
+                <View style={isTablet ? styles.twoColRow : undefined}>
+                  {/* Full Name */}
+                  <View style={[styles.inputGroup, isTablet && styles.halfColLeft]}>
+                    <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
+                      Full Name *
+                    </Text>
+                    <View
+                      style={[
+                        styles.inputWrapper,
+                        focusedField === 'name' || errors.name
+                          ? styles.inputWrapperFocused
+                          : undefined,
+                        {
+                          backgroundColor: colors.surface,
+                          borderColor: errors.name
+                            ? colors.error
+                            : focusedField === 'name'
+                            ? colors.primary
+                            : colors.border,
+                          borderRadius: borderRadius.md,
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name="person-outline"
+                        size={17}
+                        color={
+                          errors.name
+                            ? colors.error
+                            : focusedField === 'name'
+                            ? colors.primary
+                            : colors.textSecondary
+                        }
+                        style={styles.inputIcon}
+                      />
+                      <TextInput
+                        ref={nameRef}
+                        style={[styles.textInput, { color: colors.textPrimary }]}
+                        value={name}
+                        onFocus={() => setFocusedField('name')}
+                        onBlur={() => setFocusedField(null)}
+                        onChangeText={val => {
+                          setName(val);
+                          if (errors.name) setErrors(prev => ({ ...prev, name: '' }));
+                        }}
+                        placeholder="Enter full name"
+                        placeholderTextColor={colors.inputPlaceholder}
+                        autoCapitalize="words"
+                        returnKeyType="next"
+                        onSubmitEditing={() => phoneRef.current?.focus()}
+                        maxLength={60}
+                      />
+                    </View>
+                    {errors.name ? (
+                      <Text style={[styles.errorText, { color: colors.error }]}>{errors.name}</Text>
+                    ) : null}
+                  </View>
+
+                  {/* Mobile Number */}
+                  <View style={[styles.inputGroup, isTablet && styles.halfColRight]}>
+                    <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
+                      Mobile Number *
+                    </Text>
+                    <View
+                      style={[
+                        styles.inputWrapper,
+                        focusedField === 'phone' || errors.phone
+                          ? styles.inputWrapperFocused
+                          : undefined,
+                        {
+                          backgroundColor: colors.surface,
+                          borderColor: errors.phone
+                            ? colors.error
+                            : focusedField === 'phone'
+                            ? colors.primary
+                            : colors.border,
+                          borderRadius: borderRadius.md,
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name="call-outline"
+                        size={17}
+                        color={
+                          errors.phone
+                            ? colors.error
+                            : focusedField === 'phone'
+                            ? colors.primary
+                            : colors.textSecondary
+                        }
+                        style={styles.inputIcon}
+                      />
+                      <TextInput
+                        ref={phoneRef}
+                        style={[styles.textInput, { color: colors.textPrimary }]}
+                        value={phone}
+                        onFocus={() => setFocusedField('phone')}
+                        onBlur={() => setFocusedField(null)}
+                        onChangeText={val => {
+                          setPhone(val);
+                          if (errors.phone) setErrors(prev => ({ ...prev, phone: '' }));
+                        }}
+                        placeholder="Enter 10-digit mobile number"
+                        placeholderTextColor={colors.inputPlaceholder}
+                        keyboardType="phone-pad"
+                        returnKeyType="next"
+                        onSubmitEditing={() => vehicleNumberRef.current?.focus()}
+                        maxLength={14}
+                      />
+                    </View>
+                    {errors.phone ? (
+                      <Text style={[styles.errorText, { color: colors.error }]}>{errors.phone}</Text>
+                    ) : null}
+                  </View>
+                </View>
+
+                {/* Email Address (Read-only / primary login) */}
+                <View style={styles.inputGroup}>
+                  <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
+                    Email Address
+                  </Text>
+                  <View
+                    style={[
+                      styles.inputWrapper,
+                      {
+                        backgroundColor: colors.surfaceVariant,
+                        borderColor: colors.border,
+                        borderRadius: borderRadius.md,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name="mail-outline"
+                      size={17}
+                      color={colors.textSecondary}
+                      style={styles.inputIcon}
+                    />
+                    <TextInput
+                      style={[styles.textInput, { color: colors.textSecondary }]}
+                      value={email}
+                      editable={false}
+                      placeholder="Enter email address"
+                      placeholderTextColor={colors.inputPlaceholder}
+                      maxLength={80}
+                    />
+                    <Ionicons
+                      name="lock-closed"
+                      size={15}
+                      color={colors.textTertiary}
+                      style={styles.lockIcon}
+                    />
+                  </View>
+                  <Text style={[styles.helperText, { color: colors.textTertiary }]}>
+                    Primary login email cannot be edited directly.
+                  </Text>
+                </View>
+
+                <View style={isTablet ? styles.twoColRow : undefined}>
+                  {/* Vehicle Registration Number */}
+                  <View style={[styles.inputGroup, isTablet && styles.halfColLeft]}>
+                    <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
+                      Vehicle Registration Number
+                    </Text>
+                    <View
+                      style={[
+                        styles.inputWrapper,
+                        focusedField === 'vehicleNumber' || errors.vehicleNumber
+                          ? styles.inputWrapperFocused
+                          : undefined,
+                        {
+                          backgroundColor: colors.surface,
+                          borderColor: errors.vehicleNumber
+                            ? colors.error
+                            : focusedField === 'vehicleNumber'
+                            ? colors.primary
+                            : colors.border,
+                          borderRadius: borderRadius.md,
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name="bicycle-outline"
+                        size={17}
+                        color={
+                          errors.vehicleNumber
+                            ? colors.error
+                            : focusedField === 'vehicleNumber'
+                            ? colors.primary
+                            : colors.textSecondary
+                        }
+                        style={styles.inputIcon}
+                      />
+                      <TextInput
+                        ref={vehicleNumberRef}
+                        style={[styles.textInput, { color: colors.textPrimary }]}
+                        value={vehicleNumber}
+                        onFocus={() => setFocusedField('vehicleNumber')}
+                        onBlur={() => setFocusedField(null)}
+                        onChangeText={val => {
+                          setVehicleNumber(val.toUpperCase());
+                          if (errors.vehicleNumber) {
+                            setErrors(prev => ({ ...prev, vehicleNumber: '' }));
+                          }
+                        }}
+                        placeholder="Enter vehicle registration number"
+                        placeholderTextColor={colors.inputPlaceholder}
+                        autoCapitalize="characters"
+                        returnKeyType="next"
+                        onSubmitEditing={() => licenseNumberRef.current?.focus()}
+                        maxLength={15}
+                      />
+                    </View>
+                    {errors.vehicleNumber ? (
+                      <Text style={[styles.errorText, { color: colors.error }]}>
+                        {errors.vehicleNumber}
+                      </Text>
+                    ) : null}
+                  </View>
+
+                  {/* Driving License Number */}
+                  <View style={[styles.inputGroup, isTablet && styles.halfColRight]}>
+                    <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
+                      Driving License Number
+                    </Text>
+                    <View
+                      style={[
+                        styles.inputWrapper,
+                        focusedField === 'licenseNumber' ? styles.inputWrapperFocused : undefined,
+                        {
+                          backgroundColor: colors.surface,
+                          borderColor:
+                            focusedField === 'licenseNumber' ? colors.primary : colors.border,
+                          borderRadius: borderRadius.md,
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name="card-outline"
+                        size={17}
+                        color={
+                          focusedField === 'licenseNumber' ? colors.primary : colors.textSecondary
+                        }
+                        style={styles.inputIcon}
+                      />
+                      <TextInput
+                        ref={licenseNumberRef}
+                        style={[styles.textInput, { color: colors.textPrimary }]}
+                        value={licenseNumber}
+                        onFocus={() => setFocusedField('licenseNumber')}
+                        onBlur={() => setFocusedField(null)}
+                        onChangeText={val => setLicenseNumber(val.toUpperCase())}
+                        placeholder="Enter driving license number"
+                        placeholderTextColor={colors.inputPlaceholder}
+                        autoCapitalize="characters"
+                        returnKeyType="done"
+                        onSubmitEditing={handleSave}
+                        maxLength={20}
+                      />
+                    </View>
+                  </View>
+                </View>
+              </View>
+            )}
+
+            {/* Action Button */}
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={handleSave}
+              disabled={loading}
               style={[
-                styles.avatarCircle,
+                styles.saveButton,
+                loading && styles.saveButtonDisabled,
                 {
                   backgroundColor: colors.primary,
+                  borderRadius: borderRadius.md,
                 },
               ]}
             >
-              <Text style={[styles.avatarInitial, { color: colors.onPrimary }]}>
-                {name.trim() ? name.trim().charAt(0).toUpperCase() : 'U'}
-              </Text>
-            </View>
-            <Text style={[styles.avatarHint, { color: colors.textSecondary }]}>
-              {user?.role ? user.role.toUpperCase() : 'LB DELIVERY PARTNER'}
-            </Text>
-            {fetching && !name && (
-              <View style={{ marginTop: 8 }}>
-                <Skeleton width={120} height={12} borderRadius={4} />
-              </View>
-            )}
-          </View>
-
-          {/* Form Card / Skeleton */}
-          {fetching && !name ? (
-            <View
-              style={[
-                styles.formCard,
-                {
-                  backgroundColor: colors.card,
-                  borderColor: colors.border,
-                  borderRadius: borderRadius.xl,
-                  padding: 16,
-                  gap: 16,
-                },
-              ]}
-            >
-              {[1, 2, 3].map(i => (
-                <View key={i} style={{ gap: 8 }}>
-                  <Skeleton width={90} height={14} borderRadius={4} />
-                  <Skeleton width="100%" height={48} borderRadius={borderRadius.md} />
+              {loading ? (
+                <View style={styles.loadingRow}>
+                  <ActivityIndicator size="small" color={colors.onPrimary} />
+                  <Text style={[styles.saveButtonText, styles.loadingText, { color: colors.onPrimary }]}>
+                    Saving Changes...
+                  </Text>
                 </View>
-              ))}
-            </View>
-          ) : (
-            <View
-              style={[
-                styles.formCard,
-                {
-                  backgroundColor: colors.card,
-                  borderColor: colors.border,
-                  borderRadius: borderRadius.xl,
-                },
-              ]}
-            >
-            {/* Full Name */}
-            <View style={styles.inputGroup}>
-              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
-                Full Name *
-              </Text>
-              <View
-                style={[
-                  styles.inputWrapper,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: errors.name ? colors.error : colors.border,
-                    borderRadius: borderRadius.md,
-                  },
-                ]}
-              >
-                <Ionicons
-                  name="person-outline"
-                  size={18}
-                  color={errors.name ? colors.error : colors.textSecondary}
-                  style={styles.inputIcon}
-                />
-                <TextInput
-                  style={[styles.textInput, { color: colors.textPrimary }]}
-                  value={name}
-                  onChangeText={(val) => {
-                    setName(val);
-                    if (errors.name) setErrors(prev => ({ ...prev, name: '' }));
-                  }}
-                  placeholder="Enter your full name"
-                  placeholderTextColor={colors.textTertiary}
-                  autoCapitalize="words"
-                  maxLength={60}
-                />
-              </View>
-              {errors.name ? (
-                <Text style={[styles.errorText, { color: colors.error }]}>{errors.name}</Text>
-              ) : null}
-            </View>
-
-            {/* Phone Number */}
-            <View style={styles.inputGroup}>
-              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
-                Phone Number *
-              </Text>
-              <View
-                style={[
-                  styles.inputWrapper,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: errors.phone ? colors.error : colors.border,
-                    borderRadius: borderRadius.md,
-                  },
-                ]}
-              >
-                <Ionicons
-                  name="call-outline"
-                  size={18}
-                  color={errors.phone ? colors.error : colors.textSecondary}
-                  style={styles.inputIcon}
-                />
-                <TextInput
-                  style={[styles.textInput, { color: colors.textPrimary }]}
-                  value={phone}
-                  onChangeText={(val) => {
-                    setPhone(val);
-                    if (errors.phone) setErrors(prev => ({ ...prev, phone: '' }));
-                  }}
-                  placeholder="Enter 10-digit mobile number"
-                  placeholderTextColor={colors.textTertiary}
-                  keyboardType="phone-pad"
-                  maxLength={14}
-                />
-              </View>
-              {errors.phone ? (
-                <Text style={[styles.errorText, { color: colors.error }]}>{errors.phone}</Text>
-              ) : null}
-            </View>
-
-            {/* Email Address (Read-only / primary login) */}
-            <View style={styles.inputGroup}>
-              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
-                Email Address
-              </Text>
-              <View
-                style={[
-                  styles.inputWrapper,
-                  {
-                    backgroundColor: colors.surfaceVariant,
-                    borderColor: colors.border,
-                    borderRadius: borderRadius.md,
-                  },
-                ]}
-              >
-                <Ionicons
-                  name="mail-outline"
-                  size={18}
-                  color={colors.textSecondary}
-                  style={styles.inputIcon}
-                />
-                <TextInput
-                  style={[styles.textInput, { color: colors.textSecondary }]}
-                  value={email}
-                  editable={false}
-                  placeholder="Email address"
-                  placeholderTextColor={colors.textTertiary}
-                  maxLength={80}
-                />
-                <Ionicons
-                  name="lock-closed"
-                  size={15}
-                  color={colors.textTertiary}
-                  style={{ marginRight: 12 }}
-                />
-              </View>
-              <Text style={[styles.helperText, { color: colors.textTertiary }]}>
-                Primary login email cannot be edited directly.
-              </Text>
-            </View>
-
-            {/* Vehicle Number */}
-            <View style={styles.inputGroup}>
-              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
-                Vehicle Registration Number
-              </Text>
-              <View
-                style={[
-                  styles.inputWrapper,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: errors.vehicleNumber ? colors.error : colors.border,
-                    borderRadius: borderRadius.md,
-                  },
-                ]}
-              >
-                <Ionicons
-                  name="bicycle-outline"
-                  size={18}
-                  color={errors.vehicleNumber ? colors.error : colors.textSecondary}
-                  style={styles.inputIcon}
-                />
-                <TextInput
-                  style={[styles.textInput, { color: colors.textPrimary }]}
-                  value={vehicleNumber}
-                  onChangeText={(val) => {
-                    setVehicleNumber(val.toUpperCase());
-                    if (errors.vehicleNumber) setErrors(prev => ({ ...prev, vehicleNumber: '' }));
-                  }}
-                  placeholder="e.g. TN70CC7890"
-                  placeholderTextColor={colors.textTertiary}
-                  autoCapitalize="characters"
-                  maxLength={15}
-                />
-              </View>
-              {errors.vehicleNumber ? (
-                <Text style={[styles.errorText, { color: colors.error }]}>{errors.vehicleNumber}</Text>
-              ) : null}
-            </View>
-
-            {/* License Number */}
-            <View style={styles.inputGroup}>
-              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
-                Driving License Number
-              </Text>
-              <View
-                style={[
-                  styles.inputWrapper,
-                  {
-                    backgroundColor: colors.surface,
-                    borderColor: colors.border,
-                    borderRadius: borderRadius.md,
-                  },
-                ]}
-              >
-                <Ionicons
-                  name="card-outline"
-                  size={18}
-                  color={colors.textSecondary}
-                  style={styles.inputIcon}
-                />
-                <TextInput
-                  style={[styles.textInput, { color: colors.textPrimary }]}
-                  value={licenseNumber}
-                  onChangeText={(val) => setLicenseNumber(val.toUpperCase())}
-                  placeholder="e.g. TN7020230007890"
-                  placeholderTextColor={colors.textTertiary}
-                  autoCapitalize="characters"
-                  maxLength={20}
-                />
-              </View>
-            </View>
+              ) : (
+                <>
+                  <Ionicons
+                    name="checkmark-circle-outline"
+                    size={18}
+                    color={colors.onPrimary}
+                    style={styles.saveIcon}
+                  />
+                  <Text style={[styles.saveButtonText, { color: colors.onPrimary }]}>
+                    Save Changes
+                  </Text>
+                </>
+              )}
+            </TouchableOpacity>
           </View>
-          )}
-
-          {/* Action Button */}
-          <TouchableOpacity
-            activeOpacity={0.85}
-            onPress={handleSave}
-            disabled={loading}
-            style={[
-              styles.saveButton,
-              {
-                backgroundColor: colors.primary,
-                borderRadius: borderRadius.lg,
-                opacity: loading ? 0.7 : 1,
-              },
-            ]}
-          >
-            {loading ? (
-              <ActivityIndicator size="small" color={colors.onPrimary} />
-            ) : (
-              <>
-                <Ionicons
-                  name="checkmark-circle-outline"
-                  size={20}
-                  color={colors.onPrimary}
-                  style={{ marginRight: 8 }}
-                />
-                <Text style={[styles.saveButtonText, { color: colors.onPrimary }]}>
-                  Save Changes
-                </Text>
-              </>
-            )}
-          </TouchableOpacity>
         </ScrollView>
       </KeyboardAvoidingView>
     </View>
@@ -478,18 +553,29 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
+  keyboardFlex: {
+    flex: 1,
+  },
+  fullWidthContainer: {
+    width: '100%',
+  },
+  tabletCenterContainer: {
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
+  },
   scrollContent: {
     paddingHorizontal: 16,
-    paddingTop: 20,
+    paddingTop: 16,
   },
   avatarSection: {
     alignItems: 'center',
-    marginBottom: 24,
+    marginBottom: 18,
   },
   avatarCircle: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
+    width: 72,
+    height: 72,
+    borderRadius: 36,
     justifyContent: 'center',
     alignItems: 'center',
     shadowColor: '#000',
@@ -499,46 +585,74 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   avatarInitial: {
-    fontSize: 32,
+    fontSize: 28,
     fontWeight: '900',
   },
   avatarHint: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '700',
     letterSpacing: 0.8,
-    marginTop: 10,
+    marginTop: 8,
+  },
+  skeletonHint: {
+    marginTop: 8,
   },
   formCard: {
     padding: 16,
     borderWidth: 1,
-    marginBottom: 24,
+    marginBottom: 18,
+  },
+  skeletonCard: {
+    gap: 12,
+  },
+  skeletonItem: {
+    gap: 6,
+  },
+  twoColRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  halfColLeft: {
+    flex: 1,
+    marginRight: 8,
+  },
+  halfColRight: {
+    flex: 1,
+    marginLeft: 8,
   },
   inputGroup: {
-    marginBottom: 16,
+    marginBottom: 11,
   },
   inputLabel: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: '700',
-    marginBottom: 6,
+    marginBottom: 4,
     textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    letterSpacing: 0.4,
   },
   inputWrapper: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
-    height: 48,
+    borderWidth: 1.2,
+    height: 42,
+    paddingHorizontal: 10,
+  },
+  inputWrapperFocused: {
+    borderWidth: 1.5,
   },
   inputIcon: {
-    marginLeft: 12,
     marginRight: 8,
+  },
+  lockIcon: {
+    marginLeft: 8,
   },
   textInput: {
     flex: 1,
     fontSize: 14,
     fontWeight: '600',
     paddingVertical: 0,
-    paddingRight: 12,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   helperText: {
     fontSize: 11,
@@ -552,18 +666,32 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   saveButton: {
-    height: 50,
+    height: 42,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.14,
+    shadowRadius: 5,
     elevation: 3,
   },
+  saveButtonDisabled: {
+    opacity: 0.7,
+  },
+  saveIcon: {
+    marginRight: 8,
+  },
+  loadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  loadingText: {
+    marginLeft: 8,
+  },
   saveButtonText: {
-    fontSize: 15,
+    fontSize: 14.5,
     fontWeight: '800',
   },
 });

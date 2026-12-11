@@ -204,6 +204,7 @@ export const ProductDetailsScreen: React.FC<ProductDetailsScreenProps> = ({
 
   useEffect(() => {
     loadProductReviews();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [targetTmplId]);
 
   // 3. Submit Customer Review (Postman: "Customer Add Ratings")
@@ -694,24 +695,33 @@ export const ProductDetailsScreen: React.FC<ProductDetailsScreenProps> = ({
             </Text>
 
             {/* Review Comment Input */}
-            <TextInput
+            <View
               style={[
-                styles.reviewTextInput,
+                styles.reviewInputWrapper,
                 {
                   backgroundColor: colors.surfaceVariant,
                   borderColor: colors.border,
-                  color: colors.textPrimary,
                   borderRadius: borderRadius.md,
                 },
               ]}
-              placeholder="Write your review here... (e.g. fresh quality, great packaging)"
-              placeholderTextColor={colors.inputPlaceholder}
-              value={newReviewText}
-              onChangeText={setNewReviewText}
-              multiline
-              numberOfLines={4}
-              textAlignVertical="top"
-            />
+            >
+              <Ionicons
+                name="chatbubble-ellipses-outline"
+                size={17}
+                color={colors.textSecondary}
+                style={styles.reviewLeadingIcon}
+              />
+              <TextInput
+                style={[styles.reviewTextInput, { color: colors.textPrimary }]}
+                placeholder="Enter review"
+                placeholderTextColor={colors.inputPlaceholder}
+                value={newReviewText}
+                onChangeText={setNewReviewText}
+                multiline
+                numberOfLines={4}
+                textAlignVertical="top"
+              />
+            </View>
 
             <TouchableOpacity
               activeOpacity={0.85}
@@ -719,15 +729,20 @@ export const ProductDetailsScreen: React.FC<ProductDetailsScreenProps> = ({
               disabled={submittingReview || !newReviewText.trim()}
               style={[
                 styles.submitReviewBtn,
+                (submittingReview || !newReviewText.trim()) && styles.submitReviewBtnDisabled,
                 {
                   backgroundColor: colors.primary,
                   borderRadius: borderRadius.md,
-                  opacity: submittingReview || !newReviewText.trim() ? 0.6 : 1,
                 },
               ]}
             >
               {submittingReview ? (
-                <ActivityIndicator size="small" color={colors.onPrimary} />
+                <View style={styles.submitReviewLoadingRow}>
+                  <ActivityIndicator size="small" color={colors.onPrimary} style={styles.submitReviewSpinner} />
+                  <Text style={[styles.submitReviewBtnText, { color: colors.onPrimary }]}>
+                    Submitting Review...
+                  </Text>
+                </View>
               ) : (
                 <Text style={[styles.submitReviewBtnText, { color: colors.onPrimary }]}>
                   Submit Verified Review
@@ -1211,20 +1226,45 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     marginBottom: 14,
   },
+  reviewInputWrapper: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    borderWidth: 1.2,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    minHeight: 68,
+    marginBottom: 14,
+  },
+  reviewLeadingIcon: {
+    marginRight: 8,
+    marginTop: 2,
+  },
   reviewTextInput: {
-    borderWidth: 1,
-    padding: 12,
-    fontSize: 13,
-    minHeight: 90,
-    marginBottom: 16,
+    flex: 1,
+    fontSize: 13.5,
+    paddingVertical: 0,
+    includeFontPadding: false,
+    minHeight: 50,
+    textAlignVertical: 'top',
   },
   submitReviewBtn: {
-    paddingVertical: 13,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  submitReviewBtnDisabled: {
+    opacity: 0.6,
+  },
+  submitReviewLoadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  submitReviewSpinner: {
+    marginRight: 8,
+  },
   submitReviewBtnText: {
-    fontSize: 14,
+    fontSize: 14.5,
     fontWeight: '800',
   },
 });

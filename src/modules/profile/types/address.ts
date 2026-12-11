@@ -10,6 +10,7 @@ export interface SavedAddress {
   landmark?: string;
   city: string;
   state: string;
+  country?: string;
   type: AddressType;
   isDefault: boolean;
   isVerified?: boolean;

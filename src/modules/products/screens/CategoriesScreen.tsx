@@ -35,7 +35,7 @@ export const CategoriesScreen: React.FC<CategoriesScreenProps> = ({
   onNavigateToCart,
 }) => {
   const insets = useSafeAreaInsets();
-  const { colors, spacing, borderRadius, isDark } = useTheme();
+  const { colors, borderRadius } = useTheme();
   const { totalQuantity, totalAmount } = useCart();
 
   const [categories, setCategories] = useState<Category[]>(initialCategories ?? []);
@@ -158,7 +158,7 @@ export const CategoriesScreen: React.FC<CategoriesScreenProps> = ({
           <TextInput
             value={searchQuery}
             onChangeText={setSearchQuery}
-            placeholder="Search categories (Fruits, Dairy, Staples...)"
+            placeholder="Search categories..."
             placeholderTextColor={colors.inputPlaceholder}
             style={[styles.searchInput, { color: colors.textPrimary }]}
             returnKeyType="search"
@@ -422,15 +422,17 @@ const styles = StyleSheet.create({
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
+    borderWidth: 1.2,
     borderRadius: 12,
-    paddingHorizontal: 12,
+    paddingHorizontal: 11,
     height: 42,
   },
   searchInput: {
     flex: 1,
     fontSize: 13.5,
     paddingVertical: 0,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
     fontWeight: '600',
   },
   listContent: {

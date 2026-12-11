@@ -1,10 +1,8 @@
 import React, { useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Dimensions,
   Keyboard,
   Modal,
-  Platform,
   StyleSheet,
   Text,
   TextInput,
@@ -18,8 +16,6 @@ import {
   InteractiveGoogleMap,
   InteractiveGoogleMapRef,
 } from './InteractiveGoogleMap';
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 export interface SelectedLocationData {
   latitude: number;
@@ -43,7 +39,7 @@ export const InteractiveMapPickerModal: React.FC<InteractiveMapPickerModalProps>
   onSelectLocation,
 }) => {
   const insets = useSafeAreaInsets();
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const mapRef = useRef<InteractiveGoogleMapRef>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -119,7 +115,6 @@ export const InteractiveMapPickerModal: React.FC<InteractiveMapPickerModalProps>
               {
                 backgroundColor: colors.card,
                 borderColor: colors.border,
-                shadowColor: '#000',
               },
             ]}
           >
@@ -133,11 +128,11 @@ export const InteractiveMapPickerModal: React.FC<InteractiveMapPickerModalProps>
             </TouchableOpacity>
 
             <View style={styles.searchInputWrapper}>
-              <Ionicons name="search" size={17} color={colors.textSecondary} style={{ marginRight: 6 }} />
+              <Ionicons name="search" size={17} color={colors.textSecondary} style={styles.searchIcon} />
               <TextInput
                 style={[styles.searchInput, { color: colors.textPrimary }]}
                 placeholder="Search area, landmark or street..."
-                placeholderTextColor={colors.textSecondary}
+                placeholderTextColor={colors.inputPlaceholder}
                 value={searchQuery}
                 onChangeText={setSearchQuery}
                 onSubmitEditing={handleSearchSubmit}
@@ -171,7 +166,7 @@ export const InteractiveMapPickerModal: React.FC<InteractiveMapPickerModalProps>
         {/* Floating Instruction Banner */}
         <View style={[styles.instructionBanner, { top: Math.max(insets.top + 72, 98) }]}>
           <View style={styles.bannerPill}>
-            <Ionicons name="hand-left-outline" size={13} color="#FFFFFF" style={{ marginRight: 5 }} />
+            <Ionicons name="hand-left-outline" size={13} color="#FFFFFF" style={styles.bannerIcon} />
             <Text style={styles.bannerText}>
               Pinch to zoom • Drag map or tap to pinpoint exact address
             </Text>
@@ -195,7 +190,7 @@ export const InteractiveMapPickerModal: React.FC<InteractiveMapPickerModalProps>
               <Ionicons name="location" size={22} color={colors.primary} />
             </View>
 
-            <View style={{ flex: 1, marginHorizontal: 12 }}>
+            <View style={styles.locationTextCol}>
               <Text style={[styles.locationHeading, { color: colors.textSecondary }]}>
                 SELECTED LOCATION PIN
               </Text>
@@ -223,7 +218,7 @@ export const InteractiveMapPickerModal: React.FC<InteractiveMapPickerModalProps>
               onPress={handleConfirm}
               activeOpacity={0.85}
             >
-              <Ionicons name="checkmark-circle" size={18} color="#FFFFFF" style={{ marginRight: 6 }} />
+              <Ionicons name="checkmark-circle" size={18} color="#FFFFFF" style={styles.selectBtnIcon} />
               <Text style={styles.selectBtnText}>Select Location</Text>
             </TouchableOpacity>
           </View>
@@ -249,17 +244,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderRadius: 14,
     paddingHorizontal: 8,
-    paddingVertical: 6,
-    borderWidth: 1,
+    height: 44,
+    borderWidth: 1.2,
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.15,
     shadowRadius: 8,
     elevation: 6,
   },
   backBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -269,17 +265,32 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 10,
   },
+  searchIcon: {
+    marginRight: 6,
+  },
   searchInput: {
     flex: 1,
     fontSize: 14,
-    paddingVertical: 6,
+    paddingVertical: 0,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   searchActionBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  bannerIcon: {
+    marginRight: 5,
+  },
+  locationTextCol: {
+    flex: 1,
+    marginHorizontal: 12,
+  },
+  selectBtnIcon: {
+    marginRight: 6,
   },
   instructionBanner: {
     position: 'absolute',

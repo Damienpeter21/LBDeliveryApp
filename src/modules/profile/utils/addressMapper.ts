@@ -52,6 +52,13 @@ export const mapOdooPartnerToSavedAddress = (
     state = rawPartner.state;
   }
 
+  let country = 'India';
+  if (Array.isArray(rawPartner.country_id) && rawPartner.country_id[1]) {
+    country = String(rawPartner.country_id[1]);
+  } else if (typeof rawPartner.country === 'string' && rawPartner.country.trim()) {
+    country = rawPartner.country.trim();
+  }
+
   const isVerified = Boolean(
     rawPartner.is_verified ||
     rawPartner.verified ||
@@ -90,6 +97,7 @@ export const mapOdooPartnerToSavedAddress = (
     landmark,
     city,
     state,
+    country,
     type,
     isDefault: Boolean(isDefault || rawPartner.is_default),
     isVerified,

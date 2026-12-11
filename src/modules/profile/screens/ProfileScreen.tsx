@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import {
-  ActivityIndicator,
   Image,
   ScrollView,
   StyleSheet,
@@ -13,12 +12,10 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { AppHeader, Skeleton, useStatusModal } from '../../../components';
-import { useLocation } from '../../location';
 import { IMAGES } from '../../../assets';
 import { useTheme } from '../../../theme';
 import { useAuth } from '../../auth';
 import { useOrders } from '../../orders';
-import { useWishlist } from '../../products/context/WishlistContext';
 import { useAddress } from '../context/AddressContext';
 import { CustomerService } from '../services/customerService';
 import { DeliveryApiService } from '../../delivery/services/deliveryApiService';
@@ -38,18 +35,16 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   onBack,
   onNavigateToLogin,
   onNavigateToOrders,
-  onNavigateToSavedAddresses,
+  onNavigateToSavedAddresses: _onNavigateToSavedAddresses,
   onNavigateToWishlist,
   onNavigateToEditProfile,
   onNavigateToNotifications,
-  onNavigateToHelpAndLegal,
+  onNavigateToHelpAndLegal: _onNavigateToHelpAndLegal,
 }) => {
   const insets = useSafeAreaInsets();
   const { colors, borderRadius, isDark, toggleTheme } = useTheme();
   const { user, isAuthenticated, logout, updateUser } = useAuth();
-  const { location } = useLocation();
-  const { addresses, refreshAddresses } = useAddress();
-  const { wishlistCount } = useWishlist();
+  const { refreshAddresses } = useAddress();
   const { orders, refreshOrders, loading: ordersLoading } = useOrders();
   const { showStatusModal } = useStatusModal();
 
@@ -114,6 +109,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     return () => {
       isMounted = false;
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAuthenticated, user?.id, user?.userId]);
 
   const handleLogout = () => {
@@ -130,15 +126,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           onNavigateToLogin();
         }
       },
-    });
-  };
-
-  const handleFeatureNotice = (title: string) => {
-    showStatusModal({
-      type: 'info',
-      title,
-      message: 'Please review our official Terms & Conditions for full details and policies.',
-      buttonText: 'OK',
     });
   };
 

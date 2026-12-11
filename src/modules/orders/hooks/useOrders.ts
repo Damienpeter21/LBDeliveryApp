@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../../auth/context/AuthContext';
 import { OrderService } from '../services/orderService';
-import { Order, OrderStatus } from '../types';
+import { Order } from '../types';
 import {
-  CodReconciliationPayload,
   DeliverOrderPayload,
   RazorpayPaymentPayload,
 } from '../../delivery/types';
@@ -11,7 +10,7 @@ import {
 export type DeliveryTabFilter = 'available' | 'active' | 'delivered' | 'cancelled';
 
 export const useOrders = () => {
-  const { user, isAuthenticated } = useAuth();
+  const { user } = useAuth();
   const driverUserId = user?.userId || Number(user?.id) || 15;
 
   const [availableOrders, setAvailableOrders] = useState<Order[]>([]);

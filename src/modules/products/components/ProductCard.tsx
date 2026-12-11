@@ -48,9 +48,40 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   const { items, addToCart, updateQuantity } = useCart();
   const { isInWishlist, toggleWishlist } = useWishlist();
 
+  const rawItem = (product || {}) as any;
+  const productId = String(product?.id ?? '');
+  const rawImage = product?.imageUrl || rawItem?.image_512 || rawItem?.image_1920;
+  const initialImageUrl = React.useMemo(() => {
+    if (typeof rawImage === 'string' && rawImage.trim()) {
+      if (rawImage.startsWith('http://') || rawImage.startsWith('https://') || rawImage.startsWith('data:image')) {
+        return rawImage.trim();
+      }
+      return `data:image/jpeg;base64,${rawImage.trim()}`;
+    }
+    const baseUrl = (API_SETTINGS?.baseUrl || 'https://9d6f-122-187-121-222.ngrok-free.app').replace(/\/+$/, '');
+    if (rawItem.product_tmpl_id) {
+      const tmplId = Array.isArray(rawItem.product_tmpl_id) ? rawItem.product_tmpl_id[0] : rawItem.product_tmpl_id;
+      if (tmplId) return `${baseUrl}/web/image/product.template/${tmplId}/image_512`;
+    }
+    if (rawItem.id) {
+      return `${baseUrl}/web/image/product.template/${rawItem.id}/image_512`;
+    }
+    return undefined;
+  }, [rawImage, rawItem.id, rawItem.product_tmpl_id]);
+
+  const [currentImageUrl, setCurrentImageUrl] = React.useState<string | undefined>(initialImageUrl);
+  const [triedFallback, setTriedFallback] = React.useState(false);
+  const [imageError, setImageError] = React.useState(false);
+
+  // Reset image states when product changes (fixes card recycling bug in FlatList)
+  React.useEffect(() => {
+    setCurrentImageUrl(initialImageUrl);
+    setTriedFallback(false);
+    setImageError(false);
+  }, [initialImageUrl, productId]);
+
   if (!product) return null;
 
-  const productId = String(product.id ?? '');
   const isFavorite = productId ? isInWishlist(productId) : false;
 
   const cartItem = productId ? items.find(item => String(item?.product?.id) === productId) : undefined;
@@ -79,7 +110,6 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     updateQuantity(product.id, quantity - 1);
   };
 
-  const rawItem = product as any;
   const category =
     Array.isArray(rawItem?.categ_id) && rawItem.categ_id[1]
       ? String(rawItem.categ_id[1]).split('/').pop()?.trim()
@@ -140,37 +170,6 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         ? '1 day'
         : `${rawItem.delivery_time_days} days`
       : '15 mins');
-
-  // Image resolution: supports base64, template route, and variant route
-  const rawImage = product.imageUrl || rawItem.image_512 || rawItem.image_1920;
-  const initialImageUrl = React.useMemo(() => {
-    if (typeof rawImage === 'string' && rawImage.trim()) {
-      if (rawImage.startsWith('http://') || rawImage.startsWith('https://') || rawImage.startsWith('data:image')) {
-        return rawImage.trim();
-      }
-      return `data:image/jpeg;base64,${rawImage.trim()}`;
-    }
-    const baseUrl = (API_SETTINGS?.baseUrl || 'https://9d6f-122-187-121-222.ngrok-free.app').replace(/\/+$/, '');
-    if (rawItem.product_tmpl_id) {
-      const tmplId = Array.isArray(rawItem.product_tmpl_id) ? rawItem.product_tmpl_id[0] : rawItem.product_tmpl_id;
-      if (tmplId) return `${baseUrl}/web/image/product.template/${tmplId}/image_512`;
-    }
-    if (rawItem.id) {
-      return `${baseUrl}/web/image/product.template/${rawItem.id}/image_512`;
-    }
-    return undefined;
-  }, [rawImage, rawItem.id, rawItem.product_tmpl_id]);
-
-  const [currentImageUrl, setCurrentImageUrl] = React.useState<string | undefined>(initialImageUrl);
-  const [triedFallback, setTriedFallback] = React.useState(false);
-  const [imageError, setImageError] = React.useState(false);
-
-  // Reset image states when product changes (fixes card recycling bug in FlatList)
-  React.useEffect(() => {
-    setCurrentImageUrl(initialImageUrl);
-    setTriedFallback(false);
-    setImageError(false);
-  }, [initialImageUrl, product.id]);
 
   const handleImageError = () => {
     if (!triedFallback && rawItem.id && currentImageUrl?.includes('product.template')) {

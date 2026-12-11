@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Animated,
   Dimensions,
   Image,
   KeyboardAvoidingView,
@@ -10,7 +9,6 @@ import {
   Modal,
   Platform,
   PermissionsAndroid,
-  PanResponder,
   ScrollView,
   StyleSheet,
   Text,
@@ -39,7 +37,7 @@ import {
 } from '../../location/services/geocodingService';
 import { PaymentService } from '../../products/services/paymentService';
 import { OrderService } from '../services/orderService';
-import { Order, OrderStatus } from '../types';
+import { Order } from '../types';
 
 interface OrderDetailsScreenProps {
   order: Order;
@@ -53,6 +51,7 @@ const DRIVER_CANCEL_REASONS = [
   'Customer refused to pay COD cash amount.',
   'Package damaged or items missing at store pickup.',
   'Vehicle breakdown / emergency.',
+  'Other reason (please specify)',
 ];
 
 export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({
@@ -60,7 +59,7 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({
   onBack,
 }) => {
   const insets = useSafeAreaInsets();
-  const { colors, borderRadius, isDark } = useTheme();
+  const { colors } = useTheme();
   const { user } = useAuth();
   const { showStatusModal } = useStatusModal();
 
@@ -97,7 +96,7 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({
     `order_${Date.now().toString().slice(-8)}`,
   );
   const [razorpaySignature, setRazorpaySignature] = useState<string>('');
-  const [isAutoDetectingPayment, setIsAutoDetectingPayment] = useState<boolean>(false);
+  const [, setIsAutoDetectingPayment] = useState<boolean>(false);
   const [autoPaymentReceived, setAutoPaymentReceived] = useState<boolean>(false);
   const [showManualPaymentInput, setShowManualPaymentInput] = useState<boolean>(false);
   // isOnlinePaid: true ONLY when the order is explicitly NOT a COD order AND already marked paid
@@ -120,6 +119,23 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({
   const [cashAmountError, setCashAmountError] = useState<string | null>(null);
   const [razorpayError, setRazorpayError] = useState<string | null>(null);
   const [cancelReasonError, setCancelReasonError] = useState<string | null>(null);
+  const [modalFocusedField, setModalFocusedField] = useState<string | null>(null);
+
+  const deliveryOtpInputRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
+  const signedByInputRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
+  const cashAmountInputRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
+  const paymentRefInputRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
+  const customCancelInputRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
+
+  useEffect(() => {
+    if (!showDeliverModal) {
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      deliveryOtpInputRef.current?.focus();
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [showDeliverModal]);
 
   // Payment Status Check State
   const [checkingPayment, setCheckingPayment] = useState<boolean>(false);
@@ -130,9 +146,8 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({
     Number(currentOrder.origin?.replace(/\D/g, '')) ||
     pickingId;
   const targetOrderId = currentOrder.saleOrderId || saleOrderId;
-
-  // Google Maps coordinates & dynamic static map URLs
   const googleMapKey = (API_SETTINGS.googleMap?.key || 'AIzaSyDfNOU_zv2QAESamCNM8UM8M1FyAXXORZc').trim();
+
   const customerLat =
     currentOrder.customerLatitude &&
     currentOrder.customerLatitude !== 0 &&
@@ -145,7 +160,6 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({
     currentOrder.customerLongitude !== 77.8284
       ? currentOrder.customerLongitude
       : 77.792987;
-  const customerStaticMapUrl = `https://maps.googleapis.com/maps/api/staticmap?center=${customerLat},${customerLon}&zoom=15&size=640x640&scale=2&maptype=roadmap&markers=color:red%7Clabel:C%7C${customerLat},${customerLon}&key=${googleMapKey}`;
 
   // Store Hub (LB Mart, 456 New Avenue, Therper Road, Denkanikottai: 12.519887, 77.792987)
   const storeLat =
@@ -160,7 +174,6 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({
     currentOrder.storeLongitude !== 77.8284
       ? currentOrder.storeLongitude
       : 77.792987;
-  const storeStaticMapUrl = `https://maps.googleapis.com/maps/api/staticmap?center=${storeLat},${storeLon}&zoom=15&size=640x640&scale=2&maptype=roadmap&markers=color:green%7Clabel:S%7C${storeLat},${storeLon}&key=${googleMapKey}`;
 
   // Delivery stage tracking:
   // Still in store pickup (unassigned, assigned, preparing, arrived_store) -> SHOW ONLY STORE LOCATION & BIG ROAD MAP.
@@ -184,7 +197,7 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({
   const [storeRoute, setStoreRoute] = useState<DirectionsRoute | null>(null);
   const [customerRoute, setCustomerRoute] = useState<DirectionsRoute | null>(null);
   const [isRouteLoading, setIsRouteLoading] = useState<boolean>(false);
-  const [mapCenter, setMapCenter] = useState<{ latitude: number; longitude: number }>({
+  const [, setMapCenter] = useState<{ latitude: number; longitude: number }>({
     latitude: storeLat,
     longitude: storeLon,
   });
@@ -243,6 +256,7 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({
         loadRazorpayQr(currentOrder.totalAmount);
       }
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showCodModal, showRazorpayModal, currentOrder.totalAmount]);
 
   // ── Automatic Online Payment Detection (Live Real-Time Polling) ──────────
@@ -287,7 +301,7 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({
               return;
             }
           }
-        } catch (_) {
+        } catch {
           // Continue polling silently
         }
       }, 3000);
@@ -299,6 +313,7 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({
       isMounted = false;
       if (pollInterval) clearInterval(pollInterval);
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     showRazorpayModal,
     isOnlinePaid,
@@ -358,6 +373,7 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({
     return () => {
       isMounted = false;
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pickingId]);
 
   // ── Actions ──────────────────────────────────────────────────────────────
@@ -498,7 +514,7 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({
           },
           { enableHighAccuracy: false, timeout: 5000, maximumAge: 60000 },
         );
-      } catch (_e) {
+      } catch {
         if (!resolved) {
           resolved = true;
           resolve(null);
@@ -581,7 +597,7 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({
       if (watchId !== null) {
         try {
           Geolocation.clearWatch(watchId);
-        } catch (_e) {}
+        } catch {}
       }
     };
   }, []);
@@ -631,6 +647,7 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({
     const target = isStorePickupPhase ? 'store' : 'customer';
     setInAppMapTarget(target);
     fetchLiveRoute(target);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     isStorePickupPhase,
     currentOrder.customerLatitude,
@@ -639,180 +656,11 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({
     deviceLocation?.longitude,
   ]);
 
-  // Dynamic Google Static Map URL based on current live mapCenter and mapZoom
-  const dynamicMapUrl = React.useMemo(() => {
-    const safeLat = mapCenter.latitude;
-    const safeLon = mapCenter.longitude;
-    const destLat = inAppMapTarget === 'store' ? storeLat : customerLat;
-    const destLon = inAppMapTarget === 'store' ? storeLon : customerLon;
-    const destColor = inAppMapTarget === 'store' ? 'green' : 'red';
-    // Building (B) for Store, Person (P) for Customer
-    const destLabel = inAppMapTarget === 'store' ? 'B' : 'P';
-
-    // Two-Wheeler Vehicle Marker (V) for driver's live device location
-    const driverMarker = deviceLocation
-      ? `&markers=color:blue%7Clabel:V%7C${deviceLocation.latitude},${deviceLocation.longitude}`
-      : '';
-    const destMarker = `&markers=color:${destColor}%7Clabel:${destLabel}%7C${destLat},${destLon}`;
-    const polylineParam = directionsRoute?.polyline
-      ? `&path=weight:5%7Ccolor:0x1E40AF%7Cenc:${encodeURIComponent(directionsRoute.polyline)}`
-      : '';
-
-    // If polyline or markers are present, omit center and zoom so Google Static Maps automatically frames all markers and the entire path
-    return `https://maps.googleapis.com/maps/api/staticmap?size=640x960&scale=2&maptype=roadmap&format=png&visual_refresh=true${driverMarker}${destMarker}${polylineParam}&key=${googleMapKey}`;
-  }, [
-    inAppMapTarget,
-    storeLat,
-    storeLon,
-    customerLat,
-    customerLon,
-    deviceLocation,
-    directionsRoute?.polyline,
-    googleMapKey,
-  ]);
-
-  // ── Interactive Map Pan & Dynamic Tile Loading ────────────────────────────
-  const mapPan = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
-  const mapCenterRef = useRef(mapCenter);
-  const mapZoomRef = useRef(mapZoom);
-  const panStartCenter = useRef<{ latitude: number; longitude: number }>({
-    latitude: storeLat,
-    longitude: storeLon,
-  });
-  const initialPinchDistance = useRef<number | null>(null);
-  const isPinching = useRef<boolean>(false);
-
-  useEffect(() => {
-    mapCenterRef.current = mapCenter;
-  }, [mapCenter]);
-
-  useEffect(() => {
-    mapZoomRef.current = mapZoom;
-  }, [mapZoom]);
-
-  const resetMapTransform = () => {
-    mapPan.setValue({ x: 0, y: 0 });
-    initialPinchDistance.current = null;
-    isPinching.current = false;
-  };
-
-  const handleZoomIn = () => {
-    setMapZoom(prev => Math.min(prev + 1, 20));
-  };
-
-  const handleZoomOut = () => {
-    setMapZoom(prev => Math.max(prev - 1, 9));
-  };
-
-  const handleRecenterMap = () => {
-    interactiveMapRef.current?.recenter();
-    resetMapTransform();
-    // Center on driver's live device location or current destination
-    const centerLoc =
-      deviceLocation ||
-      (inAppMapTarget === 'store'
-        ? { latitude: storeLat, longitude: storeLon }
-        : { latitude: customerLat, longitude: customerLon });
-    setMapCenter(centerLoc);
-    setMapZoom(15);
-  };
-
-  const mapPanResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: (_evt, gestureState) => {
-        return Math.abs(gestureState.dx) > 2 || Math.abs(gestureState.dy) > 2;
-      },
-      onPanResponderGrant: evt => {
-        mapPan.stopAnimation();
-        panStartCenter.current = { ...mapCenterRef.current };
-        if (evt.nativeEvent.touches && evt.nativeEvent.touches.length >= 2) {
-          isPinching.current = true;
-          const [t1, t2] = evt.nativeEvent.touches;
-          initialPinchDistance.current = Math.hypot(t1.pageX - t2.pageX, t1.pageY - t2.pageY);
-        } else {
-          isPinching.current = false;
-          initialPinchDistance.current = null;
-        }
-      },
-      onPanResponderMove: (evt, gestureState) => {
-        const touches = evt.nativeEvent.touches;
-        if (touches && touches.length >= 2) {
-          // Two-finger pinch to zoom in and out
-          isPinching.current = true;
-          const [t1, t2] = touches;
-          const dist = Math.hypot(t1.pageX - t2.pageX, t1.pageY - t2.pageY);
-          if (!initialPinchDistance.current) {
-            initialPinchDistance.current = dist;
-          } else {
-            const diff = dist - initialPinchDistance.current;
-            if (diff > 35) {
-              setMapZoom(prev => Math.min(prev + 1, 20));
-              initialPinchDistance.current = dist;
-            } else if (diff < -35) {
-              setMapZoom(prev => Math.max(prev - 1, 9));
-              initialPinchDistance.current = dist;
-            }
-          }
-        } else if (!isPinching.current) {
-          // Direct real-time translation following the finger
-          mapPan.setValue({ x: gestureState.dx, y: gestureState.dy });
-        }
-      },
-      onPanResponderRelease: (_evt, gestureState) => {
-        if (isPinching.current) {
-          isPinching.current = false;
-          initialPinchDistance.current = null;
-          Animated.spring(mapPan, {
-            toValue: { x: 0, y: 0 },
-            useNativeDriver: false,
-            friction: 8,
-          }).start();
-          return;
-        }
-
-        const distanceMoved = Math.hypot(gestureState.dx, gestureState.dy);
-        if (distanceMoved > 5) {
-          // Convert pixel drag into geographic coordinate offset (Web Mercator projection)
-          const zoom = mapZoomRef.current;
-          const currentLat = panStartCenter.current.latitude;
-          const currentLon = panStartCenter.current.longitude;
-
-          // Standard Google Maps tile math: 256 * 2^zoom pixels = 360 degrees
-          const degLonPerPixel = (360 / (256 * Math.pow(2, zoom))) * 0.75;
-          const degLatPerPixel = degLonPerPixel * Math.cos((currentLat * Math.PI) / 180);
-
-          // Dragging finger right moves map viewport left (longitude decreases)
-          const deltaLon = -gestureState.dx * degLonPerPixel;
-          // Dragging finger down moves map viewport up/north (latitude increases)
-          const deltaLat = gestureState.dy * degLatPerPixel;
-
-          const newCenter = {
-            latitude: currentLat + deltaLat,
-            longitude: currentLon + deltaLon,
-          };
-
-          setMapCenter(newCenter);
-        }
-
-        // Smoothly snap animated offset back to center for newly loaded tile
-        mapPan.setValue({ x: 0, y: 0 });
-        initialPinchDistance.current = null;
-        isPinching.current = false;
-      },
-      onPanResponderTerminate: () => {
-        mapPan.setValue({ x: 0, y: 0 });
-        initialPinchDistance.current = null;
-        isPinching.current = false;
-      },
-    }),
-  ).current;
-
   const handleOpenMap = (
     latitude?: number,
     longitude?: number,
     label?: string,
-    fallbackAddress?: string,
+    _fallbackAddress?: string,
   ) => {
     // Open full-screen road map modal with interactive pan and zoom
     const isStoreClick =
@@ -837,37 +685,8 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({
     const centerLoc = destLoc || deviceLocation;
     setMapCenter(centerLoc);
     setMapZoom(15);
-    resetMapTransform();
     setShowInAppMapModal(true);
     fetchLiveRoute(target);
-  };
-
-  const handleLaunchExternalNavigation = (destLat: number, destLon: number) => {
-    const destination = `${destLat},${destLon}`;
-    const googleWebNavUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(
-      destination,
-    )}&travelmode=driving`;
-
-    const appIntentUrl = Platform.select({
-      ios: `comgooglemaps://?daddr=${encodeURIComponent(destination)}&directionsmode=driving`,
-      android: `google.navigation:q=${encodeURIComponent(destination)}&mode=d`,
-    });
-
-    if (appIntentUrl) {
-      Linking.canOpenURL(appIntentUrl)
-        .then(supported => {
-          if (supported) {
-            Linking.openURL(appIntentUrl);
-          } else {
-            Linking.openURL(googleWebNavUrl);
-          }
-        })
-        .catch(() => {
-          Linking.openURL(googleWebNavUrl);
-        });
-    } else {
-      Linking.openURL(googleWebNavUrl);
-    }
   };
 
   const handleAcceptOrder = async () => {
@@ -1149,7 +968,7 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({
           expectedOtp = String(serverOtp).trim();
           setCurrentOrder(prev => ({ ...prev, deliveryOtp: serverOtp }));
         }
-      } catch (_) {}
+      } catch {}
     }
     if (!expectedOtp) {
       try {
@@ -1158,7 +977,7 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({
           expectedOtp = String(live.deliveryOtp).trim();
           setCurrentOrder(prev => ({ ...prev, deliveryOtp: live.deliveryOtp }));
         }
-      } catch (_) {}
+      } catch {}
     }
 
     // STRICT CHECK: Each order must be checked against its delivery_otp
@@ -1970,33 +1789,32 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({
                 </View>
               </View>
 
-              <Text style={[styles.inputLabel, { color: colors.textPrimary, marginTop: 14 }]}>
+              <Text style={[styles.inputLabel, styles.labelTopGap, { color: colors.textPrimary }]}>
                 Delivery OTP {currentOrder.deliveryOtp ? `(${currentOrder.deliveryOtp.length} digits)` : ''} *
               </Text>
               <TextInput
+                ref={deliveryOtpInputRef}
                 style={[
                   styles.textInput,
+                  styles.otpModalInput,
+                  modalFocusedField === 'deliveryOtp' && styles.textInputFocused,
                   {
                     backgroundColor: colors.surfaceVariant,
                     color: colors.textPrimary,
                     borderColor: deliveryOtpError
                       ? colors.error
+                      : modalFocusedField === 'deliveryOtp'
+                      ? colors.primary
                       : currentOrder.deliveryOtp && deliveryOtp.trim() === currentOrder.deliveryOtp.trim()
                       ? '#16A34A'
                       : colors.border,
-                    fontSize: 18,
-                    letterSpacing: 4,
-                    fontWeight: '700',
-                    textAlign: 'center',
                   },
                 ]}
-                placeholder={
-                  currentOrder.deliveryOtp
-                    ? `• `.repeat(currentOrder.deliveryOtp.length).trim()
-                    : 'Enter OTP'
-                }
-                placeholderTextColor={colors.textSecondary}
+                placeholder="Enter delivery OTP"
+                placeholderTextColor={colors.inputPlaceholder}
                 value={deliveryOtp}
+                onFocus={() => setModalFocusedField('deliveryOtp')}
+                onBlur={() => setModalFocusedField(null)}
                 onChangeText={text => {
                   const cleaned = text.replace(/[^0-9]/g, '');
                   setDeliveryOtp(cleaned);
@@ -2010,31 +1828,43 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({
                   }
                 }}
                 keyboardType="number-pad"
+                returnKeyType="next"
+                onSubmitEditing={() => signedByInputRef.current?.focus()}
                 maxLength={currentOrder.deliveryOtp ? Math.max(currentOrder.deliveryOtp.length, 6) : 6}
               />
               {!!deliveryOtpError && (
                 <Text style={[styles.inlineError, { color: colors.error }]}>{deliveryOtpError}</Text>
               )}
 
-              <Text style={[styles.inputLabel, { color: colors.textPrimary, marginTop: 14 }]}>
+              <Text style={[styles.inputLabel, styles.labelTopGap, { color: colors.textPrimary }]}>
                 Recipient / Signed By *
               </Text>
               <TextInput
+                ref={signedByInputRef}
                 style={[
                   styles.textInput,
+                  modalFocusedField === 'signedBy' && styles.textInputFocused,
                   {
                     backgroundColor: colors.surfaceVariant,
                     color: colors.textPrimary,
-                    borderColor: signedByError ? colors.error : colors.border,
+                    borderColor: signedByError
+                      ? colors.error
+                      : modalFocusedField === 'signedBy'
+                      ? colors.primary
+                      : colors.border,
                   },
                 ]}
-                placeholder="Customer Name"
-                placeholderTextColor={colors.textSecondary}
+                placeholder="Enter recipient name"
+                placeholderTextColor={colors.inputPlaceholder}
                 value={signedBy}
+                onFocus={() => setModalFocusedField('signedBy')}
+                onBlur={() => setModalFocusedField(null)}
                 onChangeText={text => {
                   setSignedBy(text);
                   if (signedByError) setSignedByError(null);
                 }}
+                returnKeyType="done"
+                onSubmitEditing={handleDeliverConfirm}
                 maxLength={50}
               />
               {!!signedByError && (
@@ -2044,6 +1874,7 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({
               <TouchableOpacity
                 style={[
                   styles.confirmBtn,
+                  styles.confirmBtnTopGap,
                   {
                     backgroundColor:
                       currentOrder.deliveryOtp &&
@@ -2051,17 +1882,21 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({
                       deliveryOtp.trim() !== currentOrder.deliveryOtp.trim()
                         ? colors.border
                         : colors.primary,
-                    marginTop: 20,
                   },
                 ]}
                 onPress={handleDeliverConfirm}
                 disabled={actionLoading}
               >
                 {actionLoading ? (
-                  <ActivityIndicator color={colors.onPrimary} />
+                  <View style={styles.btnInnerRow}>
+                    <ActivityIndicator size="small" color={colors.onPrimary} style={styles.btnIcon} />
+                    <Text style={[styles.confirmBtnText, { color: colors.onPrimary }]}>
+                      Confirming Delivery...
+                    </Text>
+                  </View>
                 ) : (
-                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
-                    <Ionicons name="checkmark-done" size={18} color={colors.onPrimary} style={{ marginRight: 6 }} />
+                  <View style={styles.btnInnerRow}>
+                    <Ionicons name="checkmark-done" size={18} color={colors.onPrimary} style={styles.btnIcon} />
                     <Text style={[styles.confirmBtnText, { color: colors.onPrimary }]}>Confirm & Mark Delivered</Text>
                   </View>
                 )}
@@ -2186,45 +2021,82 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({
 
                   <Text style={[styles.inputLabel, { color: colors.textPrimary }]}>Amount Collected (₹) *</Text>
                   <TextInput
+                    ref={cashAmountInputRef}
                     style={[
                       styles.textInput,
+                      modalFocusedField === 'cashAmount' && styles.textInputFocused,
                       {
                         backgroundColor: colors.surfaceVariant,
                         color: colors.textPrimary,
-                        borderColor: cashAmountError ? colors.error : colors.border,
+                        borderColor: cashAmountError
+                          ? colors.error
+                          : modalFocusedField === 'cashAmount'
+                          ? colors.primary
+                          : colors.border,
                       },
                     ]}
+                    placeholder="Enter amount collected"
+                    placeholderTextColor={colors.inputPlaceholder}
                     value={cashCollectedAmount}
+                    onFocus={() => setModalFocusedField('cashAmount')}
+                    onBlur={() => setModalFocusedField(null)}
                     onChangeText={text => {
                       setCashCollectedAmount(text);
                       if (cashAmountError) setCashAmountError(null);
                     }}
                     keyboardType="decimal-pad"
+                    returnKeyType="next"
+                    onSubmitEditing={() => paymentRefInputRef.current?.focus()}
                     maxLength={10}
                   />
                   {!!cashAmountError && (
                     <Text style={[styles.inlineError, { color: colors.error }]}>{cashAmountError}</Text>
                   )}
 
-                  <Text style={[styles.inputLabel, { color: colors.textPrimary, marginTop: 12 }]}>Payment Reference</Text>
+                  <Text style={[styles.inputLabel, styles.labelTopGap, { color: colors.textPrimary }]}>
+                    Payment Reference
+                  </Text>
                   <TextInput
-                    style={[styles.textInput, { backgroundColor: colors.surfaceVariant, color: colors.textPrimary, borderColor: colors.border }]}
+                    ref={paymentRefInputRef}
+                    style={[
+                      styles.textInput,
+                      modalFocusedField === 'paymentRef' && styles.textInputFocused,
+                      {
+                        backgroundColor: colors.surfaceVariant,
+                        color: colors.textPrimary,
+                        borderColor:
+                          modalFocusedField === 'paymentRef' ? colors.primary : colors.border,
+                      },
+                    ]}
+                    placeholder="Enter payment reference"
+                    placeholderTextColor={colors.inputPlaceholder}
                     value={paymentRef}
+                    onFocus={() => setModalFocusedField('paymentRef')}
+                    onBlur={() => setModalFocusedField(null)}
                     onChangeText={setPaymentRef}
+                    returnKeyType="done"
+                    onSubmitEditing={handleCollectCash}
                     maxLength={40}
                   />
 
                   <TouchableOpacity
-                    style={[styles.confirmBtn, { backgroundColor: '#D97706', marginTop: 18 }]}
+                    style={[styles.confirmBtn, styles.cashConfirmBtn]}
                     onPress={handleCollectCash}
                     disabled={actionLoading}
                   >
                     {actionLoading ? (
-                      <ActivityIndicator color="#FFFFFF" />
+                      <View style={styles.btnInnerRow}>
+                        <ActivityIndicator size="small" color={colors.onPrimary} style={styles.btnIcon} />
+                        <Text style={[styles.confirmBtnText, { color: colors.onPrimary }]}>
+                          Recording Cash...
+                        </Text>
+                      </View>
                     ) : (
-                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }}>
-                        <Ionicons name="cash-outline" size={18} color="#FFFFFF" style={{ marginRight: 6 }} />
-                        <Text style={[styles.confirmBtnText, { color: '#FFFFFF' }]}>Confirm Cash Collected</Text>
+                      <View style={styles.btnInnerRow}>
+                        <Ionicons name="cash-outline" size={18} color={colors.onPrimary} style={styles.btnIcon} />
+                        <Text style={[styles.confirmBtnText, { color: colors.onPrimary }]}>
+                          Confirm Cash Collected
+                        </Text>
                       </View>
                     )}
                   </TouchableOpacity>
@@ -2454,25 +2326,36 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({
                   </TouchableOpacity>
 
                   {showManualPaymentInput && (
-                    <View style={{ marginTop: 10 }}>
-                      <Text style={[styles.inputLabel, { color: colors.textPrimary }]}>Enter Razorpay Payment ID</Text>
+                    <View style={styles.manualPaymentSection}>
+                      <Text style={[styles.inputLabel, { color: colors.textPrimary }]}>
+                        Razorpay Payment ID
+                      </Text>
                       <TextInput
                         style={[
                           styles.textInput,
+                          modalFocusedField === 'razorpayId' && styles.textInputFocused,
                           {
                             backgroundColor: colors.surfaceVariant,
                             color: colors.textPrimary,
-                            borderColor: razorpayError ? colors.error : colors.border,
+                            borderColor: razorpayError
+                              ? colors.error
+                              : modalFocusedField === 'razorpayId'
+                              ? colors.primary
+                              : colors.border,
                           },
                         ]}
-                        placeholder="e.g. pay_29QQoUBi66xm2f"
-                        placeholderTextColor={colors.textSecondary}
+                        placeholder="Enter Razorpay payment ID"
+                        placeholderTextColor={colors.inputPlaceholder}
                         value={razorpayPaymentId}
+                        onFocus={() => setModalFocusedField('razorpayId')}
+                        onBlur={() => setModalFocusedField(null)}
                         onChangeText={text => {
                           setRazorpayPaymentId(text);
                           if (razorpayError) setRazorpayError(null);
                         }}
                         autoCapitalize="none"
+                        returnKeyType="done"
+                        onSubmitEditing={() => handleProcessRazorpay()}
                         maxLength={50}
                       />
                       {!!razorpayError && (
@@ -2480,14 +2363,19 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({
                       )}
 
                       <TouchableOpacity
-                        style={[styles.confirmBtn, { backgroundColor: '#0284C7', marginTop: 10 }]}
+                        style={[styles.confirmBtn, styles.razorpayConfirmBtn]}
                         onPress={() => handleProcessRazorpay()}
                         disabled={actionLoading}
                       >
                         {actionLoading ? (
-                          <ActivityIndicator color="#FFFFFF" />
+                          <View style={styles.btnInnerRow}>
+                            <ActivityIndicator size="small" color={colors.onPrimary} style={styles.btnIcon} />
+                            <Text style={[styles.confirmBtnText, { color: colors.onPrimary }]}>
+                              Verifying Payment...
+                            </Text>
+                          </View>
                         ) : (
-                          <Text style={[styles.confirmBtnText, { color: '#FFFFFF', fontSize: 13 }]}>
+                          <Text style={[styles.confirmBtnText, { color: colors.onPrimary }]}>
                             Verify & Confirm by ID
                           </Text>
                         )}
@@ -2564,7 +2452,7 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({
                     styles.reasonOption,
                     {
                       borderColor: isSelected ? colors.error : colors.border,
-                      backgroundColor: isSelected ? '#FEE2E2' : colors.surfaceVariant,
+                      backgroundColor: isSelected ? colors.errorContainer : colors.surfaceVariant,
                     },
                   ]}
                   onPress={() => {
@@ -2577,28 +2465,81 @@ export const OrderDetailsScreen: React.FC<OrderDetailsScreenProps> = ({
                     name={isSelected ? 'radio-button-on' : 'radio-button-off'}
                     size={18}
                     color={isSelected ? colors.error : colors.textSecondary}
-                    style={{ marginRight: 8 }}
+                    style={styles.reasonRadioIcon}
                   />
                   <Text style={[styles.reasonOptionText, { color: colors.textPrimary }]}>{r}</Text>
                 </TouchableOpacity>
               );
             })}
 
+            {selectedCancelReason === 'Other reason (please specify)' && (
+              <View style={styles.customReasonGroup}>
+                <Text style={[styles.inputLabel, { color: colors.textPrimary }]}>
+                  Cancellation Reason *
+                </Text>
+                <View
+                  style={[
+                    styles.multilineInputWrapper,
+                    modalFocusedField === 'cancelReason' && styles.textInputFocused,
+                    {
+                      backgroundColor: colors.surfaceVariant,
+                      borderColor: cancelReasonError
+                        ? colors.error
+                        : modalFocusedField === 'cancelReason'
+                        ? colors.primary
+                        : colors.border,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="chatbox-ellipses-outline"
+                    size={17}
+                    color={
+                      modalFocusedField === 'cancelReason' ? colors.primary : colors.textSecondary
+                    }
+                    style={styles.multilineLeadingIcon}
+                  />
+                  <TextInput
+                    ref={customCancelInputRef}
+                    style={[styles.multilineInputField, { color: colors.textPrimary }]}
+                    placeholder="Enter cancellation reason"
+                    placeholderTextColor={colors.inputPlaceholder}
+                    value={customCancelReason}
+                    onFocus={() => setModalFocusedField('cancelReason')}
+                    onBlur={() => setModalFocusedField(null)}
+                    onChangeText={text => {
+                      setCustomCancelReason(text);
+                      if (cancelReasonError) setCancelReasonError(null);
+                    }}
+                    multiline
+                    maxLength={200}
+                  />
+                </View>
+              </View>
+            )}
+
             {!!cancelReasonError && (
-              <Text style={[styles.inlineError, { color: colors.error, marginTop: 6 }]}>
+              <Text style={[styles.inlineError, { color: colors.error }]}>
                 {cancelReasonError}
               </Text>
             )}
 
             <TouchableOpacity
-              style={[styles.confirmBtn, { backgroundColor: colors.error, marginTop: 16 }]}
+              style={[styles.confirmBtn, styles.cancelConfirmBtn, { backgroundColor: colors.error }]}
               onPress={handleCancelConfirm}
               disabled={actionLoading}
             >
               {actionLoading ? (
-                <ActivityIndicator color="#FFFFFF" />
+                <View style={styles.btnInnerRow}>
+                  <ActivityIndicator size="small" color={colors.onError} style={styles.btnIcon} />
+                  <Text style={[styles.confirmBtnText, { color: colors.onError }]}>
+                    Cancelling...
+                  </Text>
+                </View>
               ) : (
-                <Text style={[styles.confirmBtnText, { color: '#FFFFFF' }]}>Confirm Cancel</Text>
+                <Text style={[styles.confirmBtnText, { color: colors.onError }]}>
+                  Confirm Cancel
+                </Text>
               )}
             </TouchableOpacity>
           </View>
@@ -3465,24 +3406,91 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   inputLabel: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '700',
-    marginBottom: 6,
+    marginBottom: 5,
+  },
+  labelTopGap: {
+    marginTop: 12,
   },
   textInput: {
-    borderWidth: 1,
+    height: 44,
+    borderWidth: 1.2,
     borderRadius: 10,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 0,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
     fontSize: 14,
   },
+  textInputFocused: {
+    borderWidth: 1.5,
+  },
+  otpModalInput: {
+    fontSize: 17,
+    letterSpacing: 3,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  multilineInputWrapper: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    borderWidth: 1.2,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    minHeight: 62,
+  },
+  multilineLeadingIcon: {
+    marginRight: 8,
+    marginTop: 2,
+  },
+  multilineInputField: {
+    flex: 1,
+    minHeight: 46,
+    paddingVertical: 0,
+    includeFontPadding: false,
+    textAlignVertical: 'top',
+    fontSize: 13.5,
+  },
+  customReasonGroup: {
+    marginTop: 4,
+    marginBottom: 4,
+  },
+  manualPaymentSection: {
+    marginTop: 10,
+  },
   confirmBtn: {
-    paddingVertical: 14,
+    height: 44,
     borderRadius: 10,
     alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  confirmBtnTopGap: {
+    marginTop: 16,
+  },
+  cashConfirmBtn: {
+    backgroundColor: '#D97706',
+    marginTop: 16,
+  },
+  razorpayConfirmBtn: {
+    backgroundColor: '#0284C7',
+    marginTop: 10,
+  },
+  cancelConfirmBtn: {
+    marginTop: 14,
+  },
+  btnInnerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  btnIcon: {
+    marginRight: 6,
   },
   confirmBtnText: {
-    fontSize: 15,
+    fontSize: 14.5,
     fontWeight: '800',
   },
   reasonOption: {
@@ -3492,6 +3500,9 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderWidth: 1,
     marginBottom: 8,
+  },
+  reasonRadioIcon: {
+    marginRight: 8,
   },
   reasonOptionText: {
     flex: 1,

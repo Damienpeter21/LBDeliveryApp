@@ -114,6 +114,7 @@ export const AddressProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return () => {
       isMounted = false;
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [partnerId, isAuthenticated]);
 
   useEffect(() => {

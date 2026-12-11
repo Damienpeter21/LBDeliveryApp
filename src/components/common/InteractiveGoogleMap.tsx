@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Animated,
   PanResponder,
-  Platform,
   StyleProp,
   StyleSheet,
   Text,
@@ -17,9 +16,8 @@ import { useTheme } from '../../theme';
 
 let WebViewComponent: any = null;
 try {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
   WebViewComponent = require('react-native-webview').WebView;
-} catch (e) {
+} catch {
   WebViewComponent = null;
 }
 
@@ -720,6 +718,7 @@ export const InteractiveGoogleMap = React.forwardRef<
   </script>
 </body>
 </html>`;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [
       mode,
       targetType,

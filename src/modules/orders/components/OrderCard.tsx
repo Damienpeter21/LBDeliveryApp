@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  Image,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -23,7 +22,7 @@ export const OrderCard: React.FC<OrderCardProps> = ({
   onAccept,
   onReject,
 }) => {
-  const { colors, borderRadius, isDark } = useTheme();
+  const { colors, isDark } = useTheme();
 
   const getStatusConfig = () => {
     switch (order.status) {

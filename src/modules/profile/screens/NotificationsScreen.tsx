@@ -1,7 +1,6 @@
 // src/modules/profile/screens/NotificationsScreen.tsx
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   RefreshControl,
   StyleSheet,
@@ -128,7 +127,7 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({
                 if (!isNaN(d.getTime())) {
                   timeStr = d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
                 }
-              } catch (_) {}
+              } catch {}
             }
 
             notifs.push({
@@ -149,7 +148,7 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({
     } catch (err) {
       console.warn('Failed to load notifications:', err);
     }
-  }, [user]);
+  }, [isAuthenticated, user]);
 
   useEffect(() => {
     setLoading(true);

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -12,6 +12,7 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import DeviceInfo from 'react-native-device-info';
@@ -21,7 +22,6 @@ import { API_SETTINGS, GOOGLE_SETTINGS } from '../../../app/config';
 import {
   AppHeader,
   InteractiveMapPickerModal,
-  MapPreview,
   useStatusModal,
 } from '../../../components';
 import {
@@ -46,13 +46,25 @@ export const AddressFormScreen: React.FC<AddressFormScreenProps> = ({
   onAddressSaved,
 }) => {
   const insets = useSafeAreaInsets();
-  const { colors, spacing, borderRadius, isDark } = useTheme();
+  const { width: windowWidth } = useWindowDimensions();
+  const isTablet = windowWidth >= 600;
+  const { colors, borderRadius, isDark } = useTheme();
   const { user } = useAuth();
   const { location, fetchLiveGpsLocation, setManualLocation } = useLocation();
   const { addresses, addAddress, updateAddress, setDefaultAddress, selectAddress } = useAddress();
   const { showStatusModal } = useStatusModal();
 
   const scrollViewRef = useRef<any>(null);
+  const nameRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
+  const phoneRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
+  const flatNoRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
+  const streetAreaRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
+  const landmarkRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
+  const cityRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
+  const pincodeRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
+  const stateRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
+  const countryRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
+
   const isEditing = Boolean(addressToEdit);
 
   // Form State initialized directly from addressToEdit or current active location
@@ -70,6 +82,9 @@ export const AddressFormScreen: React.FC<AddressFormScreenProps> = ({
   );
   const [state, setState] = useState<string>(
     addressToEdit?.state || location.state || API_SETTINGS.defaultState
+  );
+  const [country, setCountry] = useState<string>(
+    addressToEdit?.country || 'India'
   );
   const [flatNo, setFlatNo] = useState<string>(addressToEdit?.flatNo || '');
   const [streetArea, setStreetArea] = useState<string>(
@@ -202,7 +217,7 @@ export const AddressFormScreen: React.FC<AddressFormScreenProps> = ({
     }
   };
 
-  const handleUseCurrentLocation = async (isAutoMount = false) => {
+  const handleUseCurrentLocation = useCallback(async (isAutoMount = false) => {
     try {
       setIsLocating(true);
 
@@ -252,7 +267,8 @@ export const AddressFormScreen: React.FC<AddressFormScreenProps> = ({
     } finally {
       setIsLocating(false);
     }
-  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fetchLiveGpsLocation]);
 
   // Auto-detect current location on mount if adding a new address
   useEffect(() => {
@@ -263,6 +279,7 @@ export const AddressFormScreen: React.FC<AddressFormScreenProps> = ({
         handleUseCurrentLocation(true);
       }
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isEditing]);
 
   const [coords, setCoords] = useState<{ latitude: number; longitude: number }>(() => {
@@ -336,10 +353,13 @@ export const AddressFormScreen: React.FC<AddressFormScreenProps> = ({
       errs.streetArea = 'Road / Street / Area is required';
     }
     if (!city.trim()) {
-      errs.city = 'City is required';
+      errs.city = 'City / district is required';
     }
     if (!state.trim()) {
       errs.state = 'State is required';
+    }
+    if (!country.trim()) {
+      errs.country = 'Country is required';
     }
 
     setErrors(errs);
@@ -377,6 +397,7 @@ export const AddressFormScreen: React.FC<AddressFormScreenProps> = ({
           landmark: landmark.trim() || undefined,
           city: city.trim(),
           state: state.trim(),
+          country: country.trim(),
           type: addressType,
           isDefault,
         });
@@ -394,6 +415,7 @@ export const AddressFormScreen: React.FC<AddressFormScreenProps> = ({
           landmark: landmark.trim() || undefined,
           city: city.trim(),
           state: state.trim(),
+          country: country.trim(),
           type: addressType,
           isDefault,
         });
@@ -437,7 +459,7 @@ export const AddressFormScreen: React.FC<AddressFormScreenProps> = ({
 
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={{ flex: 1 }}
+        style={styles.keyboardFlex}
       >
         <ScrollView
           ref={scrollViewRef}
@@ -448,6 +470,7 @@ export const AddressFormScreen: React.FC<AddressFormScreenProps> = ({
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
+          <View style={isTablet ? styles.tabletCenterContainer : styles.fullWidthContainer}>
           {/* 🗺️ Interactive Delivery Map View Preview Card */}
           <View
             style={[
@@ -462,7 +485,7 @@ export const AddressFormScreen: React.FC<AddressFormScreenProps> = ({
             <TouchableOpacity
               activeOpacity={0.95}
               onPress={() => setShowInteractiveMapPicker(true)}
-              style={[styles.mapCanvas, { backgroundColor: isDark ? '#1e293b' : '#e2e8f0' }]}
+              style={[styles.mapCanvas, isDark ? styles.mapCanvasDark : styles.mapCanvasLight]}
             >
               {/* Google Maps Layer */}
               <Image
@@ -474,13 +497,13 @@ export const AddressFormScreen: React.FC<AddressFormScreenProps> = ({
 
               {/* Top Map Badges */}
               <View style={styles.mapTopBar}>
-                <View style={[styles.mapBadge, { backgroundColor: 'rgba(0, 0, 0, 0.78)' }]}>
-                  <View style={[styles.statusDot, { backgroundColor: '#10B981' }]} />
+                <View style={[styles.mapBadge, styles.mapBadgeDark]}>
+                  <View style={[styles.statusDot, styles.statusDotLive]} />
                   <Text style={styles.mapBadgeText}>DELIVERY PIN • TAP TO INTERACT</Text>
                 </View>
 
-                <View style={[styles.mapBadge, { backgroundColor: 'rgba(37, 99, 235, 0.9)' }]}>
-                  <Ionicons name="expand" size={12} color="#FFFFFF" style={{ marginRight: 4 }} />
+                <View style={[styles.mapBadge, styles.mapBadgeFull]}>
+                  <Ionicons name="expand" size={12} color="#FFFFFF" style={styles.mapExpandIcon} />
                   <Text style={styles.mapBadgeText}>FULL MAP</Text>
                 </View>
               </View>
@@ -540,7 +563,12 @@ export const AddressFormScreen: React.FC<AddressFormScreenProps> = ({
 
                 <View style={styles.locationHeroTextCol}>
                   <View style={styles.detectedPill}>
-                    <View style={[styles.statusDot, { backgroundColor: gpsDetected ? '#10B981' : colors.primary }]} />
+                    <View
+                      style={[
+                        styles.statusDot,
+                        gpsDetected ? styles.statusDotLive : { backgroundColor: colors.primary },
+                      ]}
+                    />
                     <Text style={[styles.detectedPillText, { color: colors.primary }]}>
                       {gpsDetected ? 'SELECTED LOCATION' : 'DELIVERY PINPOINT'}
                     </Text>
@@ -564,17 +592,14 @@ export const AddressFormScreen: React.FC<AddressFormScreenProps> = ({
                   disabled={isLocating}
                   style={[
                     styles.autoFillButton,
+                    styles.gpsBtnFlex,
                     {
-                      flex: 1,
                       backgroundColor: colors.surfaceVariant,
                       borderColor: colors.border,
-                      flexDirection: 'row',
-                      justifyContent: 'center',
-                      alignItems: 'center',
                     },
                   ]}
                 >
-                  <Ionicons name="navigate" size={14} color={colors.primary} style={{ marginRight: 6 }} />
+                  <Ionicons name="navigate" size={14} color={colors.primary} style={styles.btnIcon} />
                   <Text style={[styles.autoFillButtonText, { color: colors.primary }]}>
                     {isLocating ? 'Detecting...' : 'Current GPS'}
                   </Text>
@@ -585,18 +610,15 @@ export const AddressFormScreen: React.FC<AddressFormScreenProps> = ({
                   onPress={() => setShowInteractiveMapPicker(true)}
                   style={[
                     styles.autoFillButton,
+                    styles.mapPickBtnFlex,
                     {
-                      flex: 1.25,
                       backgroundColor: `${colors.primary}15`,
                       borderColor: colors.primary,
-                      flexDirection: 'row',
-                      justifyContent: 'center',
-                      alignItems: 'center',
                     },
                   ]}
                 >
-                  <Ionicons name="map" size={15} color={colors.primary} style={{ marginRight: 6 }} />
-                  <Text style={[styles.autoFillButtonText, { color: colors.primary, fontWeight: '800' }]}>
+                  <Ionicons name="map" size={15} color={colors.primary} style={styles.btnIcon} />
+                  <Text style={[styles.autoFillButtonText, styles.mapPickBtnText, { color: colors.primary }]}>
                     Pick on Map
                   </Text>
                 </TouchableOpacity>
@@ -615,97 +637,107 @@ export const AddressFormScreen: React.FC<AddressFormScreenProps> = ({
               </Text>
             </View>
 
-            {/* Full Name */}
-            <View style={styles.inputGroup}>
-              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
-                Full Name <Text style={{ color: colors.error }}>*</Text>
-              </Text>
-              <View
-                style={[
-                  styles.inputContainer,
-                  {
-                    backgroundColor: colors.surfaceVariant,
-                    borderColor: errors.receiverName
-                      ? colors.error
-                      : focusedField === 'name'
-                      ? colors.primary
-                      : colors.border,
-                  },
-                ]}
-              >
-                <Ionicons
-                  name="person-outline"
-                  size={18}
-                  color={focusedField === 'name' ? colors.primary : colors.textTertiary}
-                  style={styles.fieldLeadingIcon}
-                />
-                <TextInput
-                  style={[styles.inputField, { color: colors.textPrimary }]}
-                  placeholder="e.g. Ramesh Kumar"
-                  placeholderTextColor={colors.inputPlaceholder}
-                  value={receiverName}
-                  onFocus={() => setFocusedField('name')}
-                  onBlur={() => setFocusedField(null)}
-                  onChangeText={text => {
-                    setReceiverName(text);
-                    if (errors.receiverName) setErrors(prev => ({ ...prev, receiverName: '' }));
-                  }}
-                />
-              </View>
-              {errors.receiverName ? (
-                <Text style={[styles.errorText, { color: colors.error }]}>
-                  {errors.receiverName}
+            <View style={isTablet ? styles.twoColRow : undefined}>
+              {/* Full Name */}
+              <View style={[styles.inputGroup, isTablet && styles.halfColLeft]}>
+                <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
+                  Full Name <Text style={{ color: colors.error }}>*</Text>
                 </Text>
-              ) : null}
-            </View>
-
-            {/* 10-Digit Mobile Number with Country Code */}
-            <View style={styles.inputGroup}>
-              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
-                10-Digit Mobile Number <Text style={{ color: colors.error }}>*</Text>
-              </Text>
-              <View
-                style={[
-                  styles.inputContainer,
-                  {
-                    backgroundColor: colors.surfaceVariant,
-                    borderColor: errors.receiverPhone
-                      ? colors.error
-                      : focusedField === 'phone'
-                      ? colors.primary
-                      : colors.border,
-                  },
-                ]}
-              >
-                <View style={[styles.countryCodeBadge, { borderRightColor: colors.border }]}>
-                  <Text style={[styles.countryCodeText, { color: colors.textPrimary }]}>+91</Text>
+                <View
+                  style={[
+                    styles.inputContainer,
+                    focusedField === 'name' || errors.receiverName ? styles.inputContainerFocused : undefined,
+                    {
+                      backgroundColor: colors.surfaceVariant,
+                      borderColor: errors.receiverName
+                        ? colors.error
+                        : focusedField === 'name'
+                        ? colors.primary
+                        : colors.border,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="person-outline"
+                    size={17}
+                    color={focusedField === 'name' ? colors.primary : colors.textTertiary}
+                    style={styles.fieldLeadingIcon}
+                  />
+                  <TextInput
+                    ref={nameRef}
+                    style={[styles.inputField, { color: colors.textPrimary }]}
+                    placeholder="Enter full name"
+                    placeholderTextColor={colors.inputPlaceholder}
+                    value={receiverName}
+                    returnKeyType="next"
+                    onSubmitEditing={() => phoneRef.current?.focus()}
+                    onFocus={() => setFocusedField('name')}
+                    onBlur={() => setFocusedField(null)}
+                    onChangeText={text => {
+                      setReceiverName(text);
+                      if (errors.receiverName) setErrors(prev => ({ ...prev, receiverName: '' }));
+                    }}
+                  />
                 </View>
-                <TextInput
-                  style={[styles.inputField, { color: colors.textPrimary, paddingLeft: 10 }]}
-                  placeholder="98400 12345"
-                  placeholderTextColor={colors.inputPlaceholder}
-                  keyboardType="number-pad"
-                  maxLength={10}
-                  value={receiverPhone}
-                  onFocus={() => setFocusedField('phone')}
-                  onBlur={() => setFocusedField(null)}
-                  onChangeText={text => {
-                    const digits = text.replace(/\D/g, '');
-                    setReceiverPhone(digits);
-                    if (errors.receiverPhone) setErrors(prev => ({ ...prev, receiverPhone: '' }));
-                  }}
-                />
+                {errors.receiverName ? (
+                  <Text style={[styles.errorText, { color: colors.error }]}>
+                    {errors.receiverName}
+                  </Text>
+                ) : null}
               </View>
-              {errors.receiverPhone ? (
-                <Text style={[styles.errorText, { color: colors.error }]}>
-                  {errors.receiverPhone}
+
+              {/* 10-Digit Mobile Number with Country Code */}
+              <View style={[styles.inputGroup, isTablet && styles.halfColRight]}>
+                <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
+                  10-Digit Mobile Number <Text style={{ color: colors.error }}>*</Text>
                 </Text>
-              ) : null}
+                <View
+                  style={[
+                    styles.inputContainer,
+                    focusedField === 'phone' || errors.receiverPhone ? styles.inputContainerFocused : undefined,
+                    {
+                      backgroundColor: colors.surfaceVariant,
+                      borderColor: errors.receiverPhone
+                        ? colors.error
+                        : focusedField === 'phone'
+                        ? colors.primary
+                        : colors.border,
+                    },
+                  ]}
+                >
+                  <View style={[styles.countryCodeBadge, { borderRightColor: colors.border }]}>
+                    <Text style={[styles.countryCodeText, { color: colors.textPrimary }]}>+91</Text>
+                  </View>
+                  <TextInput
+                    ref={phoneRef}
+                    style={[styles.inputField, styles.phoneInputField, { color: colors.textPrimary }]}
+                    placeholder="Enter 10-digit mobile number"
+                    placeholderTextColor={colors.inputPlaceholder}
+                    keyboardType="number-pad"
+                    maxLength={10}
+                    value={receiverPhone}
+                    returnKeyType="next"
+                    onSubmitEditing={() => flatNoRef.current?.focus()}
+                    onFocus={() => setFocusedField('phone')}
+                    onBlur={() => setFocusedField(null)}
+                    onChangeText={text => {
+                      const digits = text.replace(/\D/g, '');
+                      setReceiverPhone(digits);
+                      if (errors.receiverPhone) setErrors(prev => ({ ...prev, receiverPhone: '' }));
+                    }}
+                  />
+                </View>
+                {errors.receiverPhone ? (
+                  <Text style={[styles.errorText, { color: colors.error }]}>
+                    {errors.receiverPhone}
+                  </Text>
+                ) : null}
+              </View>
             </View>
           </View>
 
-          {/* Section 2: Address Details */}
-          <View style={[styles.formCard, { backgroundColor: colors.surface, borderColor: colors.border, marginTop: 14 }]}>
+          {/* Section 2: Address Details (Door to Region) */}
+          <View style={[styles.formCard, styles.formCardSpacing, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <View style={styles.sectionHeaderRow}>
               <View style={[styles.sectionIconCircle, { backgroundColor: `${colors.primary}12` }]}>
                 <Ionicons name="home" size={15} color={colors.primary} />
@@ -715,150 +747,15 @@ export const AddressFormScreen: React.FC<AddressFormScreenProps> = ({
               </Text>
             </View>
 
-            {/* Pincode & City 2-Column Row */}
-            <View style={styles.twoColRow}>
-              <View style={[styles.inputGroup, { flex: 1, marginRight: 8 }]}>
-                <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
-                  Pincode <Text style={{ color: colors.error }}>*</Text>
-                </Text>
-                <View
-                  style={[
-                    styles.inputContainer,
-                    {
-                      backgroundColor: colors.surfaceVariant,
-                      borderColor: errors.pincode
-                        ? colors.error
-                        : focusedField === 'pincode'
-                        ? colors.primary
-                        : colors.border,
-                    },
-                  ]}
-                >
-                  <Ionicons
-                    name="mail-outline"
-                    size={17}
-                    color={focusedField === 'pincode' ? colors.primary : colors.textTertiary}
-                    style={styles.fieldLeadingIcon}
-                  />
-                  <TextInput
-                    style={[styles.inputField, { color: colors.textPrimary }]}
-                    placeholder="600002"
-                    placeholderTextColor={colors.inputPlaceholder}
-                    keyboardType="number-pad"
-                    maxLength={6}
-                    value={pincode}
-                    onFocus={() => setFocusedField('pincode')}
-                    onBlur={() => setFocusedField(null)}
-                    onChangeText={text => {
-                      const clean = text.replace(/\D/g, '');
-                      setPincode(clean);
-                      if (errors.pincode) setErrors(prev => ({ ...prev, pincode: '' }));
-                    }}
-                  />
-                </View>
-                {errors.pincode ? (
-                  <Text style={[styles.errorText, { color: colors.error }]}>
-                    {errors.pincode}
-                  </Text>
-                ) : null}
-              </View>
-
-              <View style={[styles.inputGroup, { flex: 1, marginLeft: 8 }]}>
-                <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
-                  City / District <Text style={{ color: colors.error }}>*</Text>
-                </Text>
-                <View
-                  style={[
-                    styles.inputContainer,
-                    {
-                      backgroundColor: colors.surfaceVariant,
-                      borderColor: errors.city
-                        ? colors.error
-                        : focusedField === 'city'
-                        ? colors.primary
-                        : colors.border,
-                    },
-                  ]}
-                >
-                  <Ionicons
-                    name="business-outline"
-                    size={17}
-                    color={focusedField === 'city' ? colors.primary : colors.textTertiary}
-                    style={styles.fieldLeadingIcon}
-                  />
-                  <TextInput
-                    style={[styles.inputField, { color: colors.textPrimary }]}
-                    placeholder="Chennai"
-                    placeholderTextColor={colors.inputPlaceholder}
-                    value={city}
-                    onFocus={() => setFocusedField('city')}
-                    onBlur={() => setFocusedField(null)}
-                    onChangeText={text => {
-                      setCity(text);
-                      if (errors.city) setErrors(prev => ({ ...prev, city: '' }));
-                    }}
-                  />
-                </View>
-                {errors.city ? (
-                  <Text style={[styles.errorText, { color: colors.error }]}>
-                    {errors.city}
-                  </Text>
-                ) : null}
-              </View>
-            </View>
-
-            {/* State */}
+            {/* 1. House / Flat / Building No. */}
             <View style={styles.inputGroup}>
               <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
-                State <Text style={{ color: colors.error }}>*</Text>
+                House / Flat / Building No. <Text style={{ color: colors.error }}>*</Text>
               </Text>
               <View
                 style={[
                   styles.inputContainer,
-                  {
-                    backgroundColor: colors.surfaceVariant,
-                    borderColor: errors.state
-                      ? colors.error
-                      : focusedField === 'state'
-                      ? colors.primary
-                      : colors.border,
-                  },
-                ]}
-              >
-                <Ionicons
-                  name="map-outline"
-                  size={17}
-                  color={focusedField === 'state' ? colors.primary : colors.textTertiary}
-                  style={styles.fieldLeadingIcon}
-                />
-                <TextInput
-                  style={[styles.inputField, { color: colors.textPrimary }]}
-                  placeholder="Tamil Nadu"
-                  placeholderTextColor={colors.inputPlaceholder}
-                  value={state}
-                  onFocus={() => setFocusedField('state')}
-                  onBlur={() => setFocusedField(null)}
-                  onChangeText={text => {
-                    setState(text);
-                    if (errors.state) setErrors(prev => ({ ...prev, state: '' }));
-                  }}
-                />
-              </View>
-              {errors.state ? (
-                <Text style={[styles.errorText, { color: colors.error }]}>
-                  {errors.state}
-                </Text>
-              ) : null}
-            </View>
-
-            {/* House No / Building Name */}
-            <View style={styles.inputGroup}>
-              <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
-                House No., Building Name, Floor, Flat <Text style={{ color: colors.error }}>*</Text>
-              </Text>
-              <View
-                style={[
-                  styles.inputContainer,
+                  focusedField === 'flatNo' || errors.flatNo ? styles.inputContainerFocused : undefined,
                   {
                     backgroundColor: colors.surfaceVariant,
                     borderColor: errors.flatNo
@@ -876,10 +773,13 @@ export const AddressFormScreen: React.FC<AddressFormScreenProps> = ({
                   style={styles.fieldLeadingIcon}
                 />
                 <TextInput
+                  ref={flatNoRef}
                   style={[styles.inputField, { color: colors.textPrimary }]}
-                  placeholder="e.g. Door No. 4B, Emerald Flats"
+                  placeholder="Enter house / flat / building no."
                   placeholderTextColor={colors.inputPlaceholder}
                   value={flatNo}
+                  returnKeyType="next"
+                  onSubmitEditing={() => streetAreaRef.current?.focus()}
                   onFocus={() => setFocusedField('flatNo')}
                   onBlur={() => setFocusedField(null)}
                   onChangeText={text => {
@@ -895,14 +795,15 @@ export const AddressFormScreen: React.FC<AddressFormScreenProps> = ({
               ) : null}
             </View>
 
-            {/* Road Name / Area / Colony */}
+            {/* 2. Road Name, Area, Street (Multiline) */}
             <View style={styles.inputGroup}>
               <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
-                Road Name, Area, Colony, Street <Text style={{ color: colors.error }}>*</Text>
+                Road Name, Area, Street <Text style={{ color: colors.error }}>*</Text>
               </Text>
               <View
                 style={[
-                  styles.inputContainer,
+                  styles.inputContainerMultiline,
+                  focusedField === 'streetArea' || errors.streetArea ? styles.inputContainerFocused : undefined,
                   {
                     backgroundColor: colors.surfaceVariant,
                     borderColor: errors.streetArea
@@ -917,13 +818,18 @@ export const AddressFormScreen: React.FC<AddressFormScreenProps> = ({
                   name="navigate-outline"
                   size={17}
                   color={focusedField === 'streetArea' ? colors.primary : colors.textTertiary}
-                  style={styles.fieldLeadingIcon}
+                  style={styles.fieldLeadingIconMultiline}
                 />
                 <TextInput
-                  style={[styles.inputField, { color: colors.textPrimary }]}
-                  placeholder="e.g. 1st Main Road, Anna Nagar West"
+                  ref={streetAreaRef}
+                  style={[styles.inputFieldMultiline, { color: colors.textPrimary }]}
+                  placeholder="Enter road name, area, street"
                   placeholderTextColor={colors.inputPlaceholder}
                   value={streetArea}
+                  multiline
+                  blurOnSubmit
+                  returnKeyType="next"
+                  onSubmitEditing={() => landmarkRef.current?.focus()}
                   onFocus={() => setFocusedField('streetArea')}
                   onBlur={() => setFocusedField(null)}
                   onChangeText={text => {
@@ -939,7 +845,7 @@ export const AddressFormScreen: React.FC<AddressFormScreenProps> = ({
               ) : null}
             </View>
 
-            {/* Nearby Landmark (Optional) */}
+            {/* 3. Nearby Landmark (Optional) */}
             <View style={styles.inputGroup}>
               <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
                 Nearby Landmark (Optional)
@@ -947,6 +853,7 @@ export const AddressFormScreen: React.FC<AddressFormScreenProps> = ({
               <View
                 style={[
                   styles.inputContainer,
+                  focusedField === 'landmark' ? styles.inputContainerFocused : undefined,
                   {
                     backgroundColor: colors.surfaceVariant,
                     borderColor: focusedField === 'landmark' ? colors.primary : colors.border,
@@ -960,20 +867,220 @@ export const AddressFormScreen: React.FC<AddressFormScreenProps> = ({
                   style={styles.fieldLeadingIcon}
                 />
                 <TextInput
+                  ref={landmarkRef}
                   style={[styles.inputField, { color: colors.textPrimary }]}
-                  placeholder="e.g. Near Nilgiris Supermarket or Water Tank"
+                  placeholder="Enter nearby landmark"
                   placeholderTextColor={colors.inputPlaceholder}
                   value={landmark}
+                  returnKeyType="next"
+                  onSubmitEditing={() => cityRef.current?.focus()}
                   onFocus={() => setFocusedField('landmark')}
                   onBlur={() => setFocusedField(null)}
                   onChangeText={setLandmark}
                 />
               </View>
             </View>
+
+            {/* 4 & 5. City / District & Pincode (Stacked on Mobile < 600px, 2-Column on Tablet >= 600px) */}
+            <View style={isTablet ? styles.twoColRow : undefined}>
+              <View style={[styles.inputGroup, isTablet && styles.halfColLeft]}>
+                <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
+                  City / District <Text style={{ color: colors.error }}>*</Text>
+                </Text>
+                <View
+                  style={[
+                    styles.inputContainer,
+                    focusedField === 'city' || errors.city ? styles.inputContainerFocused : undefined,
+                    {
+                      backgroundColor: colors.surfaceVariant,
+                      borderColor: errors.city
+                        ? colors.error
+                        : focusedField === 'city'
+                        ? colors.primary
+                        : colors.border,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="business-outline"
+                    size={17}
+                    color={focusedField === 'city' ? colors.primary : colors.textTertiary}
+                    style={styles.fieldLeadingIcon}
+                  />
+                  <TextInput
+                    ref={cityRef}
+                    style={[styles.inputField, { color: colors.textPrimary }]}
+                    placeholder="Enter city / district"
+                    placeholderTextColor={colors.inputPlaceholder}
+                    value={city}
+                    returnKeyType="next"
+                    onSubmitEditing={() => pincodeRef.current?.focus()}
+                    onFocus={() => setFocusedField('city')}
+                    onBlur={() => setFocusedField(null)}
+                    onChangeText={text => {
+                      setCity(text);
+                      if (errors.city) setErrors(prev => ({ ...prev, city: '' }));
+                    }}
+                  />
+                </View>
+                {errors.city ? (
+                  <Text style={[styles.errorText, { color: colors.error }]}>
+                    {errors.city}
+                  </Text>
+                ) : null}
+              </View>
+
+              <View style={[styles.inputGroup, isTablet && styles.halfColRight]}>
+                <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
+                  Pincode <Text style={{ color: colors.error }}>*</Text>
+                </Text>
+                <View
+                  style={[
+                    styles.inputContainer,
+                    focusedField === 'pincode' || errors.pincode ? styles.inputContainerFocused : undefined,
+                    {
+                      backgroundColor: colors.surfaceVariant,
+                      borderColor: errors.pincode
+                        ? colors.error
+                        : focusedField === 'pincode'
+                        ? colors.primary
+                        : colors.border,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="mail-outline"
+                    size={17}
+                    color={focusedField === 'pincode' ? colors.primary : colors.textTertiary}
+                    style={styles.fieldLeadingIcon}
+                  />
+                  <TextInput
+                    ref={pincodeRef}
+                    style={[styles.inputField, { color: colors.textPrimary }]}
+                    placeholder="Enter pincode"
+                    placeholderTextColor={colors.inputPlaceholder}
+                    keyboardType="number-pad"
+                    maxLength={6}
+                    value={pincode}
+                    returnKeyType="next"
+                    onSubmitEditing={() => stateRef.current?.focus()}
+                    onFocus={() => setFocusedField('pincode')}
+                    onBlur={() => setFocusedField(null)}
+                    onChangeText={text => {
+                      const clean = text.replace(/\D/g, '');
+                      setPincode(clean);
+                      if (errors.pincode) setErrors(prev => ({ ...prev, pincode: '' }));
+                    }}
+                  />
+                </View>
+                {errors.pincode ? (
+                  <Text style={[styles.errorText, { color: colors.error }]}>
+                    {errors.pincode}
+                  </Text>
+                ) : null}
+              </View>
+            </View>
+
+            {/* 6 & 7. State & Country (Stacked on Mobile < 600px, 2-Column on Tablet >= 600px) */}
+            <View style={isTablet ? styles.twoColRow : undefined}>
+              <View style={[styles.inputGroup, isTablet && styles.halfColLeft]}>
+                <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
+                  State <Text style={{ color: colors.error }}>*</Text>
+                </Text>
+                <View
+                  style={[
+                    styles.inputContainer,
+                    focusedField === 'state' || errors.state ? styles.inputContainerFocused : undefined,
+                    {
+                      backgroundColor: colors.surfaceVariant,
+                      borderColor: errors.state
+                        ? colors.error
+                        : focusedField === 'state'
+                        ? colors.primary
+                        : colors.border,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="map-outline"
+                    size={17}
+                    color={focusedField === 'state' ? colors.primary : colors.textTertiary}
+                    style={styles.fieldLeadingIcon}
+                  />
+                  <TextInput
+                    ref={stateRef}
+                    style={[styles.inputField, { color: colors.textPrimary }]}
+                    placeholder="Enter state"
+                    placeholderTextColor={colors.inputPlaceholder}
+                    value={state}
+                    returnKeyType="next"
+                    onSubmitEditing={() => countryRef.current?.focus()}
+                    onFocus={() => setFocusedField('state')}
+                    onBlur={() => setFocusedField(null)}
+                    onChangeText={text => {
+                      setState(text);
+                      if (errors.state) setErrors(prev => ({ ...prev, state: '' }));
+                    }}
+                  />
+                </View>
+                {errors.state ? (
+                  <Text style={[styles.errorText, { color: colors.error }]}>
+                    {errors.state}
+                  </Text>
+                ) : null}
+              </View>
+
+              <View style={[styles.inputGroup, isTablet && styles.halfColRight]}>
+                <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
+                  Country <Text style={{ color: colors.error }}>*</Text>
+                </Text>
+                <View
+                  style={[
+                    styles.inputContainer,
+                    focusedField === 'country' || errors.country ? styles.inputContainerFocused : undefined,
+                    {
+                      backgroundColor: colors.surfaceVariant,
+                      borderColor: errors.country
+                        ? colors.error
+                        : focusedField === 'country'
+                        ? colors.primary
+                        : colors.border,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="globe-outline"
+                    size={17}
+                    color={focusedField === 'country' ? colors.primary : colors.textTertiary}
+                    style={styles.fieldLeadingIcon}
+                  />
+                  <TextInput
+                    ref={countryRef}
+                    style={[styles.inputField, { color: colors.textPrimary }]}
+                    placeholder="Enter country"
+                    placeholderTextColor={colors.inputPlaceholder}
+                    value={country}
+                    returnKeyType="done"
+                    onSubmitEditing={handleSave}
+                    onFocus={() => setFocusedField('country')}
+                    onBlur={() => setFocusedField(null)}
+                    onChangeText={text => {
+                      setCountry(text);
+                      if (errors.country) setErrors(prev => ({ ...prev, country: '' }));
+                    }}
+                  />
+                </View>
+                {errors.country ? (
+                  <Text style={[styles.errorText, { color: colors.error }]}>
+                    {errors.country}
+                  </Text>
+                ) : null}
+              </View>
+            </View>
           </View>
 
-          {/* Section 3: Type of Address (Flipkart exact style) */}
-          <View style={[styles.formCard, { backgroundColor: colors.surface, borderColor: colors.border, marginTop: 14 }]}>
+          {/* Section 3: Type of Address */}
+          <View style={[styles.formCard, styles.formCardSpacing, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <View style={styles.sectionHeaderRow}>
               <View style={[styles.sectionIconCircle, { backgroundColor: `${colors.primary}12` }]}>
                 <Ionicons name="pricetag" size={15} color={colors.primary} />
@@ -1011,14 +1118,14 @@ export const AddressFormScreen: React.FC<AddressFormScreenProps> = ({
                         name={item.icon}
                         size={16}
                         color={isSelected ? colors.primary : colors.textSecondary}
-                        style={{ marginRight: 6 }}
+                        style={styles.typeChipIcon}
                       />
                       <Text
                         style={[
                           styles.typeChipLabel,
+                          isSelected ? styles.typeChipLabelSelected : styles.typeChipLabelUnselected,
                           {
                             color: isSelected ? colors.primary : colors.textPrimary,
-                            fontWeight: isSelected ? '800' : '600',
                           },
                         ]}
                       >
@@ -1035,7 +1142,7 @@ export const AddressFormScreen: React.FC<AddressFormScreenProps> = ({
 
             {/* Set as Default Address Toggle */}
             <View style={[styles.switchRow, { borderTopColor: colors.border }]}>
-              <View style={{ flex: 1, marginRight: 12 }}>
+              <View style={styles.switchLabelCol}>
                 <Text style={[styles.switchTitle, { color: colors.textPrimary }]}>
                   Make this my default address
                 </Text>
@@ -1051,9 +1158,10 @@ export const AddressFormScreen: React.FC<AddressFormScreenProps> = ({
               />
             </View>
           </View>
+          </View>
         </ScrollView>
 
-        {/* Sticky Bottom Flipkart Style Primary Action Button */}
+        {/* Sticky Bottom Primary Action Button */}
         <View
           style={[
             styles.bottomStickyBar,
@@ -1064,44 +1172,46 @@ export const AddressFormScreen: React.FC<AddressFormScreenProps> = ({
             },
           ]}
         >
-          <TouchableOpacity
-            activeOpacity={0.85}
-            disabled={isSubmitting || (!isEditing && addresses.length >= 5)}
-            onPress={handleSave}
-            style={[
-              styles.saveButton,
-              {
-                backgroundColor: !isEditing && addresses.length >= 5 ? colors.surfaceVariant : colors.primary,
-                borderRadius: borderRadius.lg,
-                opacity: isSubmitting ? 0.8 : 1,
-              },
-            ]}
-          >
-            {isSubmitting ? (
-              <ActivityIndicator size="small" color={colors.onPrimary} style={{ marginRight: 8 }} />
-            ) : (
-              <Ionicons
-                name={!isEditing && addresses.length >= 5 ? 'lock-closed' : 'checkmark-circle'}
-                size={18}
-                color={!isEditing && addresses.length >= 5 ? colors.textSecondary : colors.onPrimary}
-                style={{ marginRight: 8 }}
-              />
-            )}
-            <Text
+          <View style={isTablet ? styles.tabletCenterContainer : styles.fullWidthContainer}>
+            <TouchableOpacity
+              activeOpacity={0.85}
+              disabled={isSubmitting || (!isEditing && addresses.length >= 5)}
+              onPress={handleSave}
               style={[
-                styles.saveButtonText,
-                { color: !isEditing && addresses.length >= 5 ? colors.textSecondary : colors.onPrimary },
+                styles.saveButton,
+                isSubmitting && styles.saveButtonSubmitting,
+                {
+                  backgroundColor: !isEditing && addresses.length >= 5 ? colors.surfaceVariant : colors.primary,
+                  borderRadius: borderRadius.md,
+                },
               ]}
             >
-              {isSubmitting
-                ? 'Saving Address...'
-                : !isEditing && addresses.length >= 5
-                ? 'Address Limit Reached (Max 5)'
-                : isEditing
-                ? 'Update Delivery Address'
-                : 'Save Address & Deliver Here'}
-            </Text>
-          </TouchableOpacity>
+              {isSubmitting ? (
+                <ActivityIndicator size="small" color={colors.onPrimary} style={styles.saveBtnIcon} />
+              ) : (
+                <Ionicons
+                  name={!isEditing && addresses.length >= 5 ? 'lock-closed' : 'checkmark-circle'}
+                  size={18}
+                  color={!isEditing && addresses.length >= 5 ? colors.textSecondary : colors.onPrimary}
+                  style={styles.saveBtnIcon}
+                />
+              )}
+              <Text
+                style={[
+                  styles.saveButtonText,
+                  { color: !isEditing && addresses.length >= 5 ? colors.textSecondary : colors.onPrimary },
+                ]}
+              >
+                {isSubmitting
+                  ? 'Saving Address...'
+                  : !isEditing && addresses.length >= 5
+                  ? 'Address Limit Reached (Max 5)'
+                  : isEditing
+                  ? 'Update Delivery Address'
+                  : 'Save Address'}
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
         {/* 🗺️ In-App Interactive Google Map Location Picker Modal */}
@@ -1121,11 +1231,34 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
+  keyboardFlex: {
+    flex: 1,
+  },
+  fullWidthContainer: {
+    width: '100%',
+  },
+  tabletCenterContainer: {
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
+  },
   mapActionBtnRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     marginTop: 10,
+  },
+  gpsBtnFlex: {
+    flex: 1,
+  },
+  mapPickBtnFlex: {
+    flex: 1.25,
+  },
+  mapPickBtnText: {
+    fontWeight: '800',
+  },
+  btnIcon: {
+    marginRight: 6,
   },
   scrollContent: {
     paddingHorizontal: 16,
@@ -1149,6 +1282,24 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  mapCanvasDark: {
+    backgroundColor: '#1e293b',
+  },
+  mapCanvasLight: {
+    backgroundColor: '#e2e8f0',
+  },
+  mapBadgeDark: {
+    backgroundColor: 'rgba(0, 0, 0, 0.78)',
+  },
+  mapBadgeFull: {
+    backgroundColor: 'rgba(37, 99, 235, 0.9)',
+  },
+  mapExpandIcon: {
+    marginRight: 4,
+  },
+  statusDotLive: {
+    backgroundColor: '#10B981',
   },
   mapTilesAnchor: {
     ...StyleSheet.absoluteFill,
@@ -1377,38 +1528,80 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: -0.2,
   },
+  formCardSpacing: {
+    marginTop: 12,
+  },
   twoColRow: {
     flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  halfColLeft: {
+    flex: 1,
+    marginRight: 8,
+  },
+  halfColRight: {
+    flex: 1,
+    marginLeft: 8,
   },
   inputGroup: {
-    marginBottom: 12,
+    marginBottom: 10,
   },
   inputLabel: {
     fontSize: 12,
     fontWeight: '700',
-    marginBottom: 6,
+    marginBottom: 4,
   },
   inputContainer: {
+    height: 42,
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
+    borderWidth: 1.2,
     borderRadius: 10,
+    paddingHorizontal: 10,
     overflow: 'hidden',
   },
+  inputContainerFocused: {
+    borderWidth: 1.5,
+  },
+  inputContainerMultiline: {
+    minHeight: 58,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    borderWidth: 1.2,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
   fieldLeadingIcon: {
-    paddingLeft: 12,
-    paddingRight: 4,
+    marginRight: 8,
+  },
+  fieldLeadingIconMultiline: {
+    marginRight: 8,
+    marginTop: 2,
   },
   inputField: {
     flex: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 10.5,
+    paddingVertical: 0,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
+    fontSize: 13.5,
+    fontWeight: '500',
+  },
+  phoneInputField: {
+    paddingLeft: 10,
+  },
+  inputFieldMultiline: {
+    flex: 1,
+    minHeight: 42,
+    paddingVertical: 0,
+    includeFontPadding: false,
+    textAlignVertical: 'top',
     fontSize: 13.5,
     fontWeight: '500',
   },
   countryCodeBadge: {
-    paddingHorizontal: 12,
-    paddingVertical: 10.5,
+    paddingRight: 10,
+    height: '100%',
     borderRightWidth: 1,
     justifyContent: 'center',
     alignItems: 'center',
@@ -1437,8 +1630,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 3,
   },
+  typeChipIcon: {
+    marginRight: 6,
+  },
   typeChipLabel: {
     fontSize: 13,
+  },
+  typeChipLabelSelected: {
+    fontWeight: '800',
+  },
+  typeChipLabelUnselected: {
+    fontWeight: '600',
   },
   typeChipSubtitle: {
     fontSize: 10.5,
@@ -1451,6 +1653,10 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     borderTopWidth: 1,
     marginTop: 12,
+  },
+  switchLabelCol: {
+    flex: 1,
+    marginRight: 12,
   },
   switchTitle: {
     fontSize: 13,
@@ -1471,19 +1677,25 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   saveButton: {
+    height: 42,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 14,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.2,
-    shadowRadius: 6,
-    elevation: 4,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.16,
+    shadowRadius: 5,
+    elevation: 3,
+  },
+  saveButtonSubmitting: {
+    opacity: 0.8,
+  },
+  saveBtnIcon: {
+    marginRight: 8,
   },
   saveButtonText: {
-    fontSize: 15,
-    fontWeight: '900',
+    fontSize: 14.5,
+    fontWeight: '800',
     letterSpacing: 0.2,
   },
 });

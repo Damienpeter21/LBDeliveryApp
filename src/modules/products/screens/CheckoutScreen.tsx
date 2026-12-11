@@ -1,8 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Dimensions,
-  FlatList,
   Image,
   Modal,
   ScrollView,
@@ -57,7 +55,7 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
   const insets = useSafeAreaInsets();
   const { colors, spacing, borderRadius } = useTheme();
   const { user } = useAuth();
-  const { selectedAddress, addresses, selectAddress, selectAndVerifyAddress, addAddress, refreshAddresses } = useAddress();
+  const { selectedAddress, addresses, selectAndVerifyAddress, refreshAddresses } = useAddress();
   const { items, totalAmount, totalQuantity, cartOrderId } = useCart();
   const { showStatusModal } = useStatusModal();
 
@@ -66,6 +64,7 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
     if (cartOrderId) {
       refreshAddresses(cartOrderId);
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cartOrderId]);
 
   const [showAddressModal, setShowAddressModal] = useState<boolean>(false);
@@ -80,11 +79,10 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
   const [availableCoupons, setAvailableCoupons] = useState<LoyaltyCoupon[]>([]);
   const [validatingCoupon, setValidatingCoupon] = useState<boolean>(false);
 
+  const rawPartner = (user as any)?.partner_id;
   // Load available coupons for customer (Postman: "loyalty.card" partner_id = X)
   useEffect(() => {
     let isMounted = true;
-    const rawUser = user as any;
-    const rawPartner = rawUser?.partner_id;
     const pId = user?.partnerId ?? (Array.isArray(rawPartner) ? rawPartner[0] : rawPartner) ?? user?.id;
     const partnerId = pId ? Number(pId) : undefined;
 
@@ -104,7 +102,7 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [user?.partnerId, (user as any)?.partner_id, user?.id]);
+  }, [user?.partnerId, rawPartner, user?.id]);
 
   const handleApplyCoupon = async (codeToApply?: string) => {
     const code = (codeToApply || couponCodeInput).trim();
@@ -635,8 +633,8 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
               <View style={[styles.couponInputWrapper, { borderColor: colors.border, backgroundColor: colors.surfaceVariant }]}>
                 <TextInput
                   style={[styles.couponTextInput, { color: colors.textPrimary }]}
-                  placeholder="Enter coupon code (e.g. 044e-9c16-490a)"
-                  placeholderTextColor={colors.textTertiary}
+                  placeholder="Enter coupon code"
+                  placeholderTextColor={colors.inputPlaceholder}
                   value={couponCodeInput}
                   onChangeText={setCouponCodeInput}
                   autoCapitalize="none"
@@ -1262,16 +1260,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: 8,
-    borderWidth: 1,
+    borderWidth: 1.2,
+    height: 44,
     paddingHorizontal: 10,
-    paddingVertical: 4,
     marginTop: 8,
   },
   couponTextInput: {
     flex: 1,
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '600',
-    paddingVertical: 6,
+    paddingVertical: 0,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   applyCouponBtn: {
     paddingHorizontal: 14,

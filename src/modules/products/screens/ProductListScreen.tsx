@@ -24,7 +24,6 @@ import {
   getAllProducts,
   getProductsByCategory,
   getProductsByProductIds,
-  searchProducts,
 } from '../services/ProductActions';
 import { getProductCategoriesData } from '../../home/services/HomeActions';
 
@@ -59,7 +58,7 @@ export const ProductListScreen: React.FC<ProductListScreenProps> = ({
   onRequireAuth,
 }) => {
   const insets = useSafeAreaInsets();
-  const { colors, spacing, borderRadius } = useTheme();
+  const { colors, borderRadius } = useTheme();
   const { isAuthenticated } = useAuth();
   const { totalQuantity, totalAmount } = useCart();
   const categoryListRef = React.useRef<FlatList>(null);
@@ -136,7 +135,7 @@ export const ProductListScreen: React.FC<ProductListScreenProps> = ({
               animated: true,
               viewPosition: 0.5,
             });
-          } catch (_) {}
+          } catch {}
         }, 120);
       }
     }
@@ -245,8 +244,6 @@ export const ProductListScreen: React.FC<ProductListScreenProps> = ({
     return result;
   }, [loadedProducts, searchQuery, sortBy]);
 
-  const activeFiltersCount = sortBy !== 'relevance' ? 1 : 0;
-
   const resetAllFilters = () => {
     setSelectedCategory('all');
     setSearchQuery('');
@@ -333,7 +330,7 @@ export const ProductListScreen: React.FC<ProductListScreenProps> = ({
             <Ionicons name="search-outline" size={16} color={colors.primary} style={{ marginRight: 8 }} />
             <TextInput
               style={[styles.searchInput, { color: colors.textPrimary }]}
-              placeholder="Search for products, brands and more..."
+              placeholder="Search products, brands and more..."
               placeholderTextColor={colors.inputPlaceholder}
               value={searchQuery}
               onChangeText={setSearchQuery}
@@ -655,16 +652,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginHorizontal: 14,
     marginBottom: 8,
-    paddingHorizontal: 12,
-    height: 40,
+    paddingHorizontal: 11,
+    height: 42,
     borderRadius: 8,
-    borderWidth: 1,
+    borderWidth: 1.2,
   },
   searchInput: {
     flex: 1,
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '500',
     paddingVertical: 0,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   categoryScrollWrapper: {
     paddingBottom: 6,

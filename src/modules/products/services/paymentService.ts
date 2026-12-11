@@ -1,5 +1,4 @@
 // src/modules/products/services/paymentService.ts
-import { NativeModules } from 'react-native';
 import axios from 'axios';
 import { API_SETTINGS, callOdooCustomApi, callOdooRpc, RAZORPAY_SETTINGS } from '../../../app/config';
 
@@ -564,7 +563,7 @@ export class PaymentService {
           return { isPaid: true, paymentId: successful.id };
         }
       }
-    } catch (_) {
+    } catch {
       // Ignore network / polling error silently
     }
 

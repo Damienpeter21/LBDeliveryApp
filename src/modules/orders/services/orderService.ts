@@ -127,7 +127,7 @@ export class OrderService {
                     saleOrderMap.set(Number(so.id), so);
                   }
                 }
-              } catch (_) {}
+              } catch {}
             }
 
             for (const item of pickingsToEnrich) {
@@ -178,7 +178,7 @@ export class OrderService {
             }
           }
         }
-      } catch (_) {}
+      } catch {}
 
       return orders;
     } catch (error) {
@@ -413,7 +413,7 @@ export class OrderService {
             );
             orderLines = Array.isArray(lineRes) ? lineRes : (lineRes?.result ? lineRes.result : []);
           }
-        } catch (_) {}
+        } catch {}
       }
 
       let customerPartner: any = null;
@@ -432,7 +432,7 @@ export class OrderService {
             { fields: ['id', 'name', 'phone', 'street', 'street2', 'city', 'zip', 'partner_latitude', 'partner_longitude'] },
           );
           customerPartner = Array.isArray(cpRes) ? cpRes[0] : (cpRes?.result ? cpRes.result[0] : null);
-        } catch (_) {}
+        } catch {}
       }
 
       // Resolve store/warehouse partner details from Odoo
@@ -452,7 +452,7 @@ export class OrderService {
             { fields: ['id', 'name', 'phone', 'street', 'street2', 'city', 'zip', 'partner_latitude', 'partner_longitude'] },
           );
           warehousePartner = Array.isArray(wpRes) ? wpRes[0] : (wpRes?.result ? wpRes.result[0] : null);
-        } catch (_) {}
+        } catch {}
       }
 
       // Check live payment status if saleId exists.
@@ -479,7 +479,7 @@ export class OrderService {
               paymentStatus = 'paid';
             }
           }
-        } catch (_) {}
+        } catch {}
       }
 
       const totalAmount = Number(
@@ -632,7 +632,7 @@ export class OrderService {
         if (picking && picking.delivery_otp && picking.delivery_otp !== false) {
           return String(picking.delivery_otp).trim();
         }
-      } catch (_) {}
+      } catch {}
     }
 
     // 2. Try querying unassigned pickings
@@ -643,7 +643,7 @@ export class OrderService {
       if (picking && picking.delivery_otp && picking.delivery_otp !== false) {
         return String(picking.delivery_otp).trim();
       }
-    } catch (_) {}
+    } catch {}
 
     // 3. Try reading directly from Odoo stock.picking
     try {
@@ -657,7 +657,7 @@ export class OrderService {
       if (rpcItem && rpcItem.delivery_otp && rpcItem.delivery_otp !== false) {
         return String(rpcItem.delivery_otp).trim();
       }
-    } catch (_) {}
+    } catch {}
 
     return null;
   }

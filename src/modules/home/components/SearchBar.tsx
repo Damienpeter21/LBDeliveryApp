@@ -14,28 +14,27 @@ interface SearchBarProps {
 export const SearchBar: React.FC<SearchBarProps> = ({
   value,
   onChangeText,
-  placeholder = 'Search for products, brands and more...',
+  placeholder = 'Search products, brands and more...',
   onSubmitEditing,
   loading = false,
 }) => {
   const { colors, spacing, borderRadius } = useTheme();
 
+  const containerDynamicStyle = {
+    backgroundColor: colors.surface,
+    borderColor: value.trim().length > 0 ? colors.primary : colors.border,
+    borderRadius: borderRadius.lg + 2,
+    marginHorizontal: spacing.md,
+    marginVertical: spacing.xs + 2,
+    shadowColor: colors.primary,
+  };
+
   return (
     <View
       style={[
         styles.container,
-        {
-          backgroundColor: colors.surface,
-          borderColor: value.trim().length > 0 ? colors.primary : colors.border,
-          borderRadius: borderRadius.lg + 2,
-          marginHorizontal: spacing.md,
-          marginVertical: spacing.xs + 2,
-          shadowColor: colors.primary,
-          shadowOffset: { width: 0, height: 2 },
-          shadowOpacity: value.trim().length > 0 ? 0.08 : 0.03,
-          shadowRadius: 6,
-          elevation: 3,
-        },
+        value.trim().length > 0 ? styles.containerActive : styles.containerIdle,
+        containerDynamicStyle,
       ]}
     >
       <View style={styles.contentRow}>
@@ -85,19 +84,28 @@ export const SearchBar: React.FC<SearchBarProps> = ({
 
 const styles = StyleSheet.create({
   container: {
-    height: 50,
-    borderWidth: 1.5,
-    paddingHorizontal: 8,
+    height: 44,
+    borderWidth: 1.2,
+    paddingHorizontal: 10,
     justifyContent: 'center',
+    shadowOffset: { width: 0, height: 2 },
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  containerActive: {
+    shadowOpacity: 0.08,
+  },
+  containerIdle: {
+    shadowOpacity: 0.03,
   },
   contentRow: {
     flexDirection: 'row',
     alignItems: 'center',
   },
   searchIconBox: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 8,
@@ -107,6 +115,8 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     paddingVertical: 0,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
   },
   clearBtn: {
     padding: 6,

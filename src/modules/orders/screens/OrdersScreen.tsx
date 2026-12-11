@@ -132,8 +132,8 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({
           <TextInput
             value={searchQuery}
             onChangeText={setSearchQuery}
-            placeholder="Search order #, customer name, address..."
-            placeholderTextColor={colors.textTertiary}
+            placeholder="Search orders by #, customer, or address..."
+            placeholderTextColor={colors.inputPlaceholder}
             style={[styles.searchInput, { color: colors.textPrimary }]}
             returnKeyType="search"
             clearButtonMode="while-editing"
@@ -321,9 +321,9 @@ const styles = StyleSheet.create({
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 12,
+    paddingHorizontal: 11,
     height: 44,
-    borderWidth: 1,
+    borderWidth: 1.2,
   },
   searchIcon: {
     marginRight: 8,
@@ -332,6 +332,8 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 13.5,
     paddingVertical: 0,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
     fontWeight: '500',
   },
   tabBarWrapper: {

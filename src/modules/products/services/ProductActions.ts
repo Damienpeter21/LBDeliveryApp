@@ -225,7 +225,7 @@ export const getProductDetails = async (productId: number | string): Promise<any
     if (Array.isArray(res?.result) && res.result.length > 0) {
       return res;
     }
-  } catch (_) {}
+  } catch {}
 
   // Fallback: If not found in product.template, try reading from product.product
   return callOdooRpc(

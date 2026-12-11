@@ -23,7 +23,7 @@ interface CashHandoverScreenProps {
 
 export const CashHandoverScreen: React.FC<CashHandoverScreenProps> = ({ onBack }) => {
   const insets = useSafeAreaInsets();
-  const { colors, borderRadius, isDark } = useTheme();
+  const { colors, borderRadius } = useTheme();
   const { user } = useAuth();
   const driverUserId = user?.userId || Number(user?.id) || 15;
 
@@ -223,10 +223,15 @@ export const CashHandoverScreen: React.FC<CashHandoverScreenProps> = ({ onBack }
             activeOpacity={0.85}
           >
             {actionLoading ? (
-              <ActivityIndicator color={colors.onPrimary} size="small" />
+              <View style={styles.btnInnerRow}>
+                <ActivityIndicator color={colors.onPrimary} size="small" style={styles.btnIcon} />
+                <Text style={[styles.handoverButtonText, { color: colors.onPrimary }]}>
+                  Confirming Handover...
+                </Text>
+              </View>
             ) : (
               <>
-                <Ionicons name="checkmark-done-circle" size={20} color={colors.onPrimary} style={{ marginRight: 8 }} />
+                <Ionicons name="checkmark-done-circle" size={19} color={colors.onPrimary} style={styles.btnIcon} />
                 <Text style={[styles.handoverButtonText, { color: colors.onPrimary }]}>
                   Hand Over ₹{totalPendingCash.toFixed(2)} to Cashier
                 </Text>
@@ -384,11 +389,19 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    height: 48,
+    height: 44,
     borderRadius: 12,
   },
+  btnInnerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  btnIcon: {
+    marginRight: 8,
+  },
   handoverButtonText: {
-    fontSize: 15,
+    fontSize: 14.5,
     fontWeight: '800',
   },
   modalBackdrop: {

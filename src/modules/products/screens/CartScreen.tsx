@@ -41,9 +41,9 @@ export const CartScreen: React.FC<CartScreenProps> = ({
   const insets = useSafeAreaInsets();
   const { colors, spacing, borderRadius } = useTheme();
   const { user, isAuthenticated } = useAuth();
-  const { location, openLocationPicker } = useLocation();
+  const { openLocationPicker } = useLocation();
   const { selectedAddress } = useAddress();
-  const { items, totalAmount, totalQuantity, updateQuantity, removeFromCart, clearCart, isLoading, cartOrderId, setCartOrderId } = useCart();
+  const { items, totalAmount, totalQuantity, updateQuantity, removeFromCart, clearCart, isLoading, setCartOrderId } = useCart();
   const { showAlertDialog } = useAlertDialog();
 
   const [checkoutLoading, setCheckoutLoading] = useState<boolean>(false);
@@ -222,7 +222,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
         try {
           await storage.set(`@lb_delivery_cart_order_id_${partnerId}`, String(createdOrderId));
           await storage.set('@lb_delivery_cart_order_id', String(createdOrderId));
-        } catch (_) {}
+        } catch {}
 
         // Validate minimum order on server API (Postman: /api/delivery/order/validate_minimum)
         try {

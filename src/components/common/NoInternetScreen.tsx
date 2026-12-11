@@ -18,7 +18,7 @@ export interface NoInternetScreenProps {
 
 export const NoInternetScreen: React.FC<NoInternetScreenProps> = ({
   onRetry,
-  isOverlay = false,
+  isOverlay: _isOverlay = false,
 }) => {
   const insets = useSafeAreaInsets();
   const { colors, borderRadius } = useTheme();

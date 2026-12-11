@@ -25,7 +25,7 @@ export const CategoryList: React.FC<CategoryListProps> = ({
   onSelectCategory,
   onViewAllCategories,
 }) => {
-  const { colors, spacing, borderRadius, isDark } = useTheme();
+  const { colors, isDark } = useTheme();
 
   const displayCategories = React.useMemo(() => {
     return (categories ?? [])

@@ -1,14 +1,10 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Toast, { BaseToastProps, ToastConfig } from 'react-native-toast-message';
+import Toast from 'react-native-toast-message';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { APP_TOAST_POSITION } from './appToast';
 
 type ToastVariant = 'success' | 'error' | 'warning' | 'info';
-
-type AppToastContentProps = BaseToastProps & {
-  variant: ToastVariant;
-};
 
 const toastTheme = {
   success: {

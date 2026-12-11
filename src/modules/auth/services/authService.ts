@@ -310,18 +310,23 @@ export class AuthService {
 
   /**
    * Requests password reset using /api/delivery/forgot_password
+   * Returns any temporary reset_token in-memory only (never persisted or logged).
    */
-  static async forgotPassword(email: string): Promise<boolean> {
+  static async requestPasswordReset(email: string): Promise<{ resetToken?: string }> {
     const trimmedEmail = (email ?? '').trim();
     if (!trimmedEmail) {
       throw new Error('Email is required');
     }
 
     try {
-      await DeliveryApiService.forgotPassword(trimmedEmail);
-      return true;
+      const res = await DeliveryApiService.forgotPassword(trimmedEmail);
+      const token =
+        typeof res?.reset_token === 'string' && res.reset_token.trim()
+          ? res.reset_token.trim()
+          : undefined;
+      return { resetToken: token };
     } catch (error: any) {
-      console.error('Error in AuthService.forgotPassword:', error);
+      console.error('Error in AuthService.forgotPassword:', error?.message || 'Request failed');
       throw error instanceof Error
         ? error
         : new Error('Password reset request failed. Please try again.');
@@ -329,10 +334,70 @@ export class AuthService {
   }
 
   /**
-   * Resets password
+   * Requests password reset using /api/delivery/forgot_password
    */
-  static async resetPassword(email: string): Promise<boolean> {
-    return this.forgotPassword(email);
+  static async forgotPassword(email: string): Promise<boolean> {
+    await this.requestPasswordReset(email);
+    return true;
+  }
+
+  /**
+   * Sends verification OTP for registration or recovery
+   */
+  static async sendVerificationOtp(
+    channel: 'email' | 'mobile',
+    target: string,
+    purpose: 'register' | 'forgot_password' = 'register',
+  ): Promise<boolean> {
+    const cleanTarget = (target ?? '').trim();
+    if (!cleanTarget) {
+      throw new Error(channel === 'email' ? 'Email address is required' : 'Mobile number is required');
+    }
+    await DeliveryApiService.sendVerificationOtp({ channel, target: cleanTarget, purpose });
+    return true;
+  }
+
+  /**
+   * Verifies 6-digit OTP and returns any temporary in-memory reset_token
+   */
+  static async verifyOtp(
+    channel: 'email' | 'mobile',
+    target: string,
+    otp: string,
+    purpose: 'register' | 'forgot_password' = 'register',
+  ): Promise<{ verified: boolean; resetToken?: string }> {
+    const res = await DeliveryApiService.verifyOtp({
+      channel,
+      target: (target ?? '').trim(),
+      otp,
+      purpose,
+    });
+    const token =
+      typeof res?.reset_token === 'string' && res.reset_token.trim()
+        ? res.reset_token.trim()
+        : undefined;
+    return { verified: true, resetToken: token };
+  }
+
+  /**
+   * Resets password using email, optional newPassword, and optional in-memory resetToken
+   */
+  static async resetPassword(
+    email: string,
+    newPassword?: string,
+    resetToken?: string | null,
+  ): Promise<boolean> {
+    const trimmedEmail = (email ?? '').trim();
+    if (!trimmedEmail) {
+      throw new Error('Email is required');
+    }
+
+    await DeliveryApiService.resetPassword({
+      email: trimmedEmail,
+      newPassword,
+      resetToken,
+    });
+    return true;
   }
 
   /**
@@ -341,7 +406,7 @@ export class AuthService {
   static async logout(): Promise<void> {
     try {
       await clearStoredAuthTokens();
-    } catch (_) {
+    } catch {
       // Ignore errors on logout
     }
   }

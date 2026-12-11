@@ -92,7 +92,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         let initialItems: CartItem[] = [];
         if (savedItems && Array.isArray(savedItems)) {
           initialItems = savedItems;
-          if (isMounted) setItems(savedItems);
+          if (isMounted) setItems(initialItems);
         } else if (isMounted) {
           setItems([]);
         }

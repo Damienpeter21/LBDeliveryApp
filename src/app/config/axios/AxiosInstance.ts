@@ -292,7 +292,7 @@ axiosInstance.interceptors.response.use(
           await storage.set(AUTH_STORAGE_KEYS.SESSION_COOKIE, `session_id=${match[1]}`);
         }
       }
-    } catch (_) {}
+    } catch {}
     return response;
   },
   async (error: AxiosError) => {

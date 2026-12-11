@@ -1,6 +1,5 @@
 // src/modules/orders/utils/orderMapper.ts
 import { DeliveryPartner, Order, OrderItem, OrderStatus } from '../types';
-import { API_SETTINGS } from '../../../app/config';
 
 /**
  * Normalizes Odoo `state` and `delivery_status` to our standard `OrderStatus`.
@@ -129,7 +128,7 @@ export const mapDeliveryPickingToOrder = (
         }
         time = `${hours}:${minutesStr} ${ampm}`;
       }
-    } catch (_) {}
+    } catch {}
   }
 
   // Determine stage / status

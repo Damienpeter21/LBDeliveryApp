@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useState } from 'react';
 import { PermissionsAndroid, Platform } from 'react-native';
 import Geolocation from '@react-native-community/geolocation';
 import { API_SETTINGS } from '../../../app/config';
@@ -108,7 +108,7 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     // 1. Fast Fused / Cached device location (immediate, maxAge: 24h)
     try {
       position = await getPosition(false, 3000, 1000 * 60 * 60 * 24);
-    } catch (_) {}
+    } catch {}
 
     // 2. High-accuracy active GPS satellite fix
     if (!position) {

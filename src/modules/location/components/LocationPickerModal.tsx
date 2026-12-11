@@ -10,18 +10,15 @@ import {
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Ionicons from 'react-native-vector-icons/Ionicons';
-import { API_SETTINGS } from '../../../app/config';
 import { RootStackParamList } from '../../../navigation/types';
-import { useAuth } from '../../auth';
 import { useAddress } from '../../profile/context/AddressContext';
 import { SavedAddress } from '../../profile/types/address';
 import { useTheme } from '../../../theme';
 import { useLocation } from '../hooks/useLocation';
 
 export const LocationPickerModal: React.FC = () => {
-  const { colors, borderRadius, isDark } = useTheme();
+  const { colors, borderRadius } = useTheme();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { user } = useAuth();
   const {
     isPickerVisible,
     closeLocationPicker,

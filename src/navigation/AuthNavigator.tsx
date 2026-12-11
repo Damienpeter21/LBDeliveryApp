@@ -82,6 +82,7 @@ export const AuthNavigator: React.FC<AuthNavigatorProps> = ({
             onNavigateToResetPassword={(email?: string) =>
               props.navigation.navigate('ResetPassword', { email })
             }
+            onResetSuccess={() => props.navigation.navigate('Login')}
           />
         )}
       </Stack.Screen>

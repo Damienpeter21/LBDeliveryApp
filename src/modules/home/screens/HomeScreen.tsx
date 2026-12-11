@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  FlatList,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -12,7 +11,6 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from 'react-native-vector-icons/Ionicons';
-import { IMAGES } from '../../../assets';
 import { Skeleton, useStatusModal } from '../../../components';
 import { storage } from '../../../storage';
 import { useTheme } from '../../../theme';
@@ -46,7 +44,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onRequireAuth,
 }) => {
   const insets = useSafeAreaInsets();
-  const { colors, borderRadius, isDark } = useTheme();
+  const { colors, borderRadius } = useTheme();
   const { user, isAuthenticated } = useAuth();
   const { showStatusModal } = useStatusModal();
 

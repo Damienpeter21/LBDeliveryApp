@@ -3,7 +3,6 @@ import { DeliveryApiService } from '../../delivery/services/deliveryApiService';
 import {
   AttendanceSummary,
   DeliveryPartnerProfile,
-  DeliveryPicking,
   PendingCashHandoverResponse,
 } from '../../delivery/types';
 import { Order } from '../../orders/types';

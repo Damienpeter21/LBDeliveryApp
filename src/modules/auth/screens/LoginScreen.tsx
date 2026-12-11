@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -6,18 +6,18 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from 'react-native-vector-icons/Ionicons';
-import { GOOGLE_SETTINGS, ODOO_CONFIG } from '../../../app/config';
+import { ODOO_CONFIG } from '../../../app/config';
 import { useTheme } from '../../../theme';
 import { AuthButton } from '../components/AuthButton';
-import { AuthInput } from '../components/AuthInput';
+import { AppTextInputRef, AuthInput } from '../components/AuthInput';
 import { AuthLogo } from '../components/AuthLogo';
 import { GoogleAccountPickerModal } from '../components/GoogleAccountPickerModal';
-import { GoogleSignInButton } from '../components/GoogleSignInButton';
-import { useAuth } from '../hooks/useAuth';
+import { useAuth, useFocusOnScreenEnter } from '../hooks';
 
 interface LoginScreenProps {
   onNavigateToRegister?: () => void;
@@ -33,8 +33,16 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   onBack,
 }) => {
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  const isTablet = windowWidth >= 600;
+
   const { colors, borderRadius } = useTheme();
   const { login, loginWithGoogle, isLoading, error, clearError } = useAuth();
+
+  const emailRef = useRef<AppTextInputRef | null>(null);
+  const passwordRef = useRef<AppTextInputRef | null>(null);
+  useFocusOnScreenEnter(emailRef, true, 180);
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showGooglePicker, setShowGooglePicker] = useState(false);
@@ -80,10 +88,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     }
   };
 
-  const handleGoogleSignInPress = () => {
-    setShowGooglePicker(true);
-  };
-
   const handleSelectGoogleAccount = async (account: {
     email: string;
     name?: string;
@@ -114,167 +118,182 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Top Navigation Row */}
-        <View style={styles.topNavRow}>
-          {onBack ? (
-            <TouchableOpacity
-              onPress={onBack}
-              activeOpacity={0.7}
-              style={[styles.closeBtn, { backgroundColor: colors.surfaceVariant, borderColor: colors.border }]}
-            >
-              <Ionicons name="close" size={20} color={colors.textPrimary} />
-            </TouchableOpacity>
-          ) : (
-            <View style={{ width: 38 }} />
-          )}
+        <View style={isTablet ? styles.tabletCenterContainer : styles.fullWidthContainer}>
+          {/* Top Navigation Row */}
+          <View style={styles.topNavRow}>
+            {onBack ? (
+              <TouchableOpacity
+                onPress={onBack}
+                activeOpacity={0.7}
+                style={[
+                  styles.closeBtn,
+                  { backgroundColor: colors.surfaceVariant, borderColor: colors.border },
+                ]}
+              >
+                <Ionicons name="close" size={20} color={colors.textPrimary} />
+              </TouchableOpacity>
+            ) : (
+              <View style={styles.navPlaceholder} />
+            )}
 
-          {onBack && (
-            <TouchableOpacity onPress={onBack} style={styles.skipPill}>
-              <Text style={[styles.skipText, { color: colors.primary }]}>Skip for now ›</Text>
-            </TouchableOpacity>
-          )}
-        </View>
-
-        {/* Brand Logo Header */}
-        <AuthLogo size="large" tagline="Sign in for exclusive deals, orders & fast checkout" />
-
-        {/* Trust Badges */}
-        <View style={[styles.trustRow, { backgroundColor: colors.surfaceVariant, borderRadius: borderRadius.md }]}>
-          <View style={styles.trustItem}>
-            <Ionicons name="shield-checkmark-outline" size={14} color={colors.primary} style={{ marginRight: 4 }} />
-            <Text style={[styles.trustText, { color: colors.textPrimary }]}>100% Genuine</Text>
+            {onBack ? (
+              <TouchableOpacity onPress={onBack} style={styles.skipPill}>
+                <Text style={[styles.skipText, { color: colors.primary }]}>Skip for now ›</Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
-          <View style={[styles.trustDivider, { backgroundColor: colors.border }]} />
-          <View style={styles.trustItem}>
-            <Ionicons name="flash-outline" size={14} color={colors.secondary} style={{ marginRight: 4 }} />
-            <Text style={[styles.trustText, { color: colors.textPrimary }]}>Express Delivery</Text>
-          </View>
-          <View style={[styles.trustDivider, { backgroundColor: colors.border }]} />
-          <View style={styles.trustItem}>
-            <Ionicons name="refresh-outline" size={14} color={colors.primary} style={{ marginRight: 4 }} />
-            <Text style={[styles.trustText, { color: colors.textPrimary }]}>Easy Returns</Text>
-          </View>
-        </View>
 
-        {/* Form Card */}
-        <View
-          style={[
-            styles.card,
-            {
-              backgroundColor: colors.card,
-              borderColor: colors.border,
-              borderRadius: borderRadius.xl,
-            },
-          ]}
-        >
-          <AuthInput
-            label="Email Address *"
-            iconName="mail-outline"
-            placeholder="Enter email address"
-            value={email}
-            onChangeText={text => {
-              setEmail(text);
-              if (emailError) setEmailError(null);
-              if (error) clearError();
-            }}
-            autoCapitalize="none"
-            keyboardType="email-address"
-            maxLength={80}
-            error={emailError || undefined}
-          />
+          {/* Brand Logo Header */}
+          <AuthLogo size="large" tagline="Sign in to manage deliveries, shifts & earnings" />
 
-          <AuthInput
-            label="Password *"
-            iconName="lock-closed-outline"
-            placeholder="Enter your password"
-            value={password}
-            onChangeText={text => {
-              setPassword(text);
-              if (passwordError) setPasswordError(null);
-              if (error) clearError();
-            }}
-            secureTextEntry
-            maxLength={50}
-            error={passwordError || undefined}
-            hasError={!!error}
-          />
-
-          {/* ── Login Error Banner ──────────────────────────────────────────
-              Shown when the API returns an error (e.g. wrong credentials).
-              Displayed as a banner so the message is impossible to miss.
-              Does NOT affect the login flow — error is already in context.
-          ────────────────────────────────────────────────── */}
-          {!!error && (
-            <View
-              style={[
-                styles.errorBanner,
-                { backgroundColor: `${colors.error}12`, borderColor: `${colors.error}40` },
-              ]}
-            >
+          {/* Trust Badges */}
+          <View
+            style={[
+              styles.trustRow,
+              { backgroundColor: colors.surfaceVariant, borderRadius: borderRadius.md },
+            ]}
+          >
+            <View style={styles.trustItem}>
               <Ionicons
-                name="alert-circle"
-                size={16}
-                color={colors.error}
-                style={{ marginRight: 8, marginTop: 1 }}
+                name="shield-checkmark-outline"
+                size={14}
+                color={colors.primary}
+                style={styles.trustIcon}
               />
-              <Text style={[styles.errorBannerText, { color: colors.error }]}>{error}</Text>
+              <Text style={[styles.trustText, { color: colors.textPrimary }]}>Verified Fleet</Text>
             </View>
-          )}
-
-          {onNavigateToForgotPassword && (
-            <TouchableOpacity
-              onPress={onNavigateToForgotPassword}
-              style={styles.forgotPassBtn}
-            >
-              <Text style={[styles.forgotPassText, { color: colors.primary }]}>
-                Forgot Password?
-              </Text>
-            </TouchableOpacity>
-          )}
-
-          <AuthButton
-            title="Sign In to LB Delivery"
-            loading={isLoading}
-            disabled={!email || !password}
-            onPress={handleLogin}
-          />
-
-          {/* Social Google Sign In Option - Commented per request */}
-          {/* {Boolean(GOOGLE_SETTINGS.androidClientId) && (
-            <>
-              <View style={styles.socialDividerRow}>
-                <View style={[styles.dividerLine, { backgroundColor: colors.divider }]} />
-                <Text style={[styles.dividerText, { color: colors.textTertiary }]}>OR</Text>
-                <View style={[styles.dividerLine, { backgroundColor: colors.divider }]} />
-              </View>
-
-              <GoogleSignInButton
-                title="Continue with Google"
-                loading={isLoading}
-                onPress={handleGoogleSignInPress}
+            <View style={[styles.trustDivider, { backgroundColor: colors.border }]} />
+            <View style={styles.trustItem}>
+              <Ionicons
+                name="flash-outline"
+                size={14}
+                color={colors.secondary}
+                style={styles.trustIcon}
               />
-            </>
-          )} */}
-        </View>
-
-        {/* Switch to Register */}
-        {onNavigateToRegister && (
-          <View style={styles.registerPrompt}>
-            <Text style={[styles.registerText, { color: colors.textSecondary }]}>
-              Don't have a partner account?
-            </Text>
-            <TouchableOpacity onPress={onNavigateToRegister}>
-              <Text style={[styles.registerLink, { color: colors.primary }]}>
-                Register as Delivery Partner
-              </Text>
-            </TouchableOpacity>
+              <Text style={[styles.trustText, { color: colors.textPrimary }]}>Live Orders</Text>
+            </View>
+            <View style={[styles.trustDivider, { backgroundColor: colors.border }]} />
+            <View style={styles.trustItem}>
+              <Ionicons
+                name="wallet-outline"
+                size={14}
+                color={colors.primary}
+                style={styles.trustIcon}
+              />
+              <Text style={[styles.trustText, { color: colors.textPrimary }]}>Fast Payouts</Text>
+            </View>
           </View>
-        )}
 
-        {/* Disclaimer Terms */}
-        <Text style={[styles.disclaimer, { color: colors.textTertiary }]}>
-          By continuing, you agree to LB Delivery Terms of Service & Privacy Policy
-        </Text>
+          {/* Form Card */}
+          <View
+            style={[
+              styles.card,
+              {
+                backgroundColor: colors.card,
+                borderColor: colors.border,
+                borderRadius: borderRadius.xl,
+              },
+            ]}
+          >
+            <AuthInput
+              inputRef={emailRef}
+              label="Email Address *"
+              iconName="mail-outline"
+              placeholder="Enter email address"
+              value={email}
+              onChangeText={text => {
+                setEmail(text);
+                if (emailError) setEmailError(null);
+                if (error) clearError();
+              }}
+              autoCapitalize="none"
+              autoComplete="email"
+              keyboardType="email-address"
+              returnKeyType="next"
+              autoFocus
+              onSubmitEditing={() => passwordRef.current?.focus()}
+              maxLength={80}
+              error={emailError || undefined}
+            />
+
+            <AuthInput
+              inputRef={passwordRef}
+              label="Password *"
+              iconName="lock-closed-outline"
+              placeholder="Enter password"
+              value={password}
+              onChangeText={text => {
+                setPassword(text);
+                if (passwordError) setPasswordError(null);
+                if (error) clearError();
+              }}
+              secureTextEntry
+              returnKeyType="done"
+              onSubmitEditing={handleLogin}
+              maxLength={50}
+              error={passwordError || undefined}
+              hasError={!!error}
+            />
+
+            {!!error && (
+              <View
+                style={[
+                  styles.errorBanner,
+                  {
+                    backgroundColor: colors.errorContainer,
+                    borderColor: colors.error,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name="alert-circle"
+                  size={16}
+                  color={colors.error}
+                  style={styles.errorBannerIcon}
+                />
+                <Text style={[styles.errorBannerText, { color: colors.error }]}>{error}</Text>
+              </View>
+            )}
+
+            {onNavigateToForgotPassword ? (
+              <TouchableOpacity
+                onPress={onNavigateToForgotPassword}
+                style={styles.forgotPassBtn}
+              >
+                <Text style={[styles.forgotPassText, { color: colors.primary }]}>
+                  Forgot Password?
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+
+            <AuthButton
+              title="Sign In to LB Delivery"
+              loadingTitle="Signing In..."
+              loading={isLoading}
+              disabled={!email.trim() || !password}
+              onPress={handleLogin}
+            />
+          </View>
+
+          {/* Switch to Register */}
+          {onNavigateToRegister ? (
+            <View style={styles.registerPrompt}>
+              <Text style={[styles.registerText, { color: colors.textSecondary }]}>
+                Don't have a partner account?
+              </Text>
+              <TouchableOpacity onPress={onNavigateToRegister}>
+                <Text style={[styles.registerLink, { color: colors.primary }]}>
+                  Register as Delivery Partner
+                </Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+
+          {/* Disclaimer Terms */}
+          <Text style={[styles.disclaimer, { color: colors.textTertiary }]}>
+            By continuing, you agree to LB Delivery Terms of Service & Privacy Policy
+          </Text>
+        </View>
       </ScrollView>
 
       {/* Google Identity Services Account Picker Modal */}
@@ -296,11 +315,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     flexGrow: 1,
   },
+  fullWidthContainer: {
+    width: '100%',
+  },
+  tabletCenterContainer: {
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
+  },
   topNavRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 20,
+    marginBottom: 16,
+  },
+  navPlaceholder: {
+    width: 38,
   },
   closeBtn: {
     width: 38,
@@ -318,51 +348,20 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
-  headerSection: {
-    marginBottom: 16,
-  },
-  brandBadgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 8,
-  },
-  brandTitle: {
-    fontSize: 26,
-    fontWeight: '900',
-    letterSpacing: -0.6,
-  },
-  organicPill: {
-    paddingHorizontal: 7,
-    paddingVertical: 2.5,
-    borderRadius: 5,
-  },
-  organicText: {
-    fontSize: 10,
-    fontWeight: '900',
-    letterSpacing: 0.5,
-  },
-  mainHeadline: {
-    fontSize: 24,
-    fontWeight: '800',
-    lineHeight: 30,
-    marginBottom: 6,
-  },
-  subHeadline: {
-    fontSize: 14,
-    lineHeight: 20,
-  },
   trustRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-around',
-    paddingVertical: 10,
+    paddingVertical: 9,
     paddingHorizontal: 12,
-    marginBottom: 20,
+    marginBottom: 16,
   },
   trustItem: {
     flexDirection: 'row',
     alignItems: 'center',
+  },
+  trustIcon: {
+    marginRight: 4,
   },
   trustText: {
     fontSize: 11,
@@ -373,7 +372,7 @@ const styles = StyleSheet.create({
     height: 14,
   },
   card: {
-    padding: 20,
+    padding: 18,
     borderWidth: 1,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
@@ -383,7 +382,7 @@ const styles = StyleSheet.create({
   },
   forgotPassBtn: {
     alignSelf: 'flex-end',
-    marginBottom: 16,
+    marginBottom: 12,
     marginTop: 0,
   },
   forgotPassText: {
@@ -394,66 +393,39 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 24,
+    marginTop: 20,
+    flexWrap: 'wrap',
   },
   registerText: {
-    fontSize: 14,
+    fontSize: 13.5,
   },
   registerLink: {
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: '800',
     marginLeft: 6,
-  },
-  socialDividerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginVertical: 16,
-  },
-  dividerLine: {
-    flex: 1,
-    height: 1,
-  },
-  dividerText: {
-    fontSize: 11,
-    fontWeight: '800',
-    marginHorizontal: 12,
-    letterSpacing: 0.5,
-  },
-  googleSignInBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: 48,
-    borderWidth: 1,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
-    elevation: 1,
-  },
-  googleBtnText: {
-    fontSize: 14,
-    fontWeight: '700',
   },
   disclaimer: {
     fontSize: 11,
     textAlign: 'center',
-    marginTop: 20,
+    marginTop: 16,
     lineHeight: 16,
   },
-  // ── Login Error Banner ─────────────────────────────────────────────────
   errorBanner: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    padding: 12,
+    padding: 10,
     borderRadius: 10,
     borderWidth: 1,
-    marginBottom: 12,
+    marginBottom: 10,
+  },
+  errorBannerIcon: {
+    marginRight: 8,
+    marginTop: 1,
   },
   errorBannerText: {
     flex: 1,
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '600',
-    lineHeight: 19,
+    lineHeight: 18,
   },
 });

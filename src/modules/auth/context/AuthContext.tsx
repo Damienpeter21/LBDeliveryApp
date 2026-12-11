@@ -13,7 +13,23 @@ interface AuthContextType {
   loginWithGoogle: (payload?: Partial<LoginPayload & { name?: string }>) => Promise<boolean>;
   register: (payload: RegisterPayload) => Promise<boolean>;
   forgotPassword: (email: string) => Promise<boolean>;
-  resetPassword: (email: string) => Promise<boolean>;
+  requestPasswordReset: (email: string) => Promise<{ success: boolean; resetToken?: string }>;
+  sendVerificationOtp: (
+    channel: 'email' | 'mobile',
+    target: string,
+    purpose?: 'register' | 'forgot_password',
+  ) => Promise<boolean>;
+  verifyOtp: (
+    channel: 'email' | 'mobile',
+    target: string,
+    otp: string,
+    purpose?: 'register' | 'forgot_password',
+  ) => Promise<{ verified: boolean; resetToken?: string }>;
+  resetPassword: (
+    email: string,
+    newPassword?: string,
+    resetToken?: string | null,
+  ) => Promise<boolean>;
   updateUser: (updatedFields: Partial<AuthUser>) => void;
   logout: () => Promise<void>;
   clearError: () => void;
@@ -103,25 +119,73 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const forgotPassword = async (email: string): Promise<boolean> => {
+  const requestPasswordReset = async (
+    email: string,
+  ): Promise<{ success: boolean; resetToken?: string }> => {
     setIsLoading(true);
     setError(null);
     try {
-      await AuthService.forgotPassword(email);
-      return true;
+      const res = await AuthService.requestPasswordReset(email);
+      return { success: true, resetToken: res.resetToken };
     } catch (err: any) {
       setError(err?.message || 'Password reset request failed.');
+      return { success: false };
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const forgotPassword = async (email: string): Promise<boolean> => {
+    const res = await requestPasswordReset(email);
+    return res.success;
+  };
+
+  const sendVerificationOtp = async (
+    channel: 'email' | 'mobile',
+    target: string,
+    purpose: 'register' | 'forgot_password' = 'register',
+  ): Promise<boolean> => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      await AuthService.sendVerificationOtp(channel, target, purpose);
+      return true;
+    } catch (err: any) {
+      setError(err?.message || 'Could not send verification code.');
       return false;
     } finally {
       setIsLoading(false);
     }
   };
 
-  const resetPassword = async (email: string): Promise<boolean> => {
+  const verifyOtp = async (
+    channel: 'email' | 'mobile',
+    target: string,
+    otp: string,
+    purpose: 'register' | 'forgot_password' = 'register',
+  ): Promise<{ verified: boolean; resetToken?: string }> => {
     setIsLoading(true);
     setError(null);
     try {
-      await AuthService.resetPassword(email);
+      const res = await AuthService.verifyOtp(channel, target, otp, purpose);
+      return { verified: res.verified, resetToken: res.resetToken };
+    } catch (err: any) {
+      setError(err?.message || 'Verification failed.');
+      return { verified: false };
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const resetPassword = async (
+    email: string,
+    newPassword?: string,
+    resetToken?: string | null,
+  ): Promise<boolean> => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      await AuthService.resetPassword(email, newPassword, resetToken);
       return true;
     } catch (err: any) {
       setError(err?.message || 'Password reset failed.');
@@ -187,6 +251,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loginWithGoogle,
         register,
         forgotPassword,
+        requestPasswordReset,
+        sendVerificationOtp,
+        verifyOtp,
         resetPassword,
         updateUser,
         logout,
